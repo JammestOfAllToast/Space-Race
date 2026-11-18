@@ -7,19 +7,7 @@
 
 #include <algorithm>
 
-// Only balls of the same colour merge
-enum BallColor
-{
-	BALL_RED,
-	BALL_BLUE,
-	BALL_GHOST
-};
 
-// TODO 5: Category flags, one bit each. Keep 0x0001 for DEFAULT: the rest of the scene
-
-// TODO 8: Same negative group: never collide with each other
-
-// Base class for everything in the scene that has a physics body
 class PhysicEntity
 {
 protected:
@@ -91,82 +79,6 @@ public:
 		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
 		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
 	}
-
-private:
-	Texture2D texture;
-};
-
-// Top view ball: random mass and colour, pushed to the right, rubs against the floor
-class Ball : public PhysicEntity
-{
-public:
-	// Same push for every ball: a = F / m, heavier balls accelerate less
-	static constexpr float push_force = 100.0f; // N, to the right
-
-	// Seconds before the ball is destroyed
-	static constexpr double lifetime = 10.0;
-
-	// TODO 1: Initial velocity, in m/s
-	// TODO 7: Send the collision filter of its colour
-	Ball(ModulePhysics* physics, int _x, int _y, float _mass, BallColor _color, Texture2D _texture)
-		: PhysicEntity(physics->CreateCircle(_x, _y, Radius(_mass), Density(_mass)))
-		, mass(_mass)
-		, color(_color)
-		, texture(_texture)
-	{
-
-	}
-
-	// Heavier balls are bigger
-	// Same material: area grows with mass, so radius grows with sqrt(mass)
-	// 1 kg -> 10 px, 100 kg -> 100 px
-	static int Radius(float mass)
-	{
-		return (int)(10.0f * sqrtf(mass));
-	}
-
-	// mass = density * area, area in m^2
-	static float Density(float mass)
-	{
-		float radius = PIXEL_TO_METERS(Radius(mass));
-		return mass / (b2_pi * radius * radius);
-	}
-
-	// TODO 7: Red balls collide with red balls, ghosts and the scene. Same for blue
-	// Ghosts collide with everything
-
-	// TODO 8: Ghosts share a negative group: they never touch each other, whatever their mask says
-
-	Color Tint() const
-	{
-		switch (color)
-		{
-		case BALL_RED: return Color{ 255, 110, 110, 255 };
-		case BALL_BLUE: return Color{ 110, 150, 255, 255 };
-		default: return Fade(WHITE, 0.4f);
-		}
-	}
-
-	void Update() override
-	{
-		int x, y;
-		body->GetPosition(x, y);
-
-		int radius = Radius(mass);
-
-		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
-		Rectangle dest = { (float)x, (float)y, (float)radius * 2.0f, (float)radius * 2.0f };
-		Vector2 origin = { (float)radius, (float)radius };
-		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, Tint());
-
-		const char* text = TextFormat("%d kg", (int)mass);
-		DrawText(text, x - MeasureText(text, 20) / 2, y - 10, 20, BLACK);
-	}
-
-public:
-	float mass;
-	BallColor color;
-	Timer life;
 
 private:
 	Texture2D texture;
@@ -330,66 +242,6 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 
-	// TODO 3: Merge the balls that touched: destroy both, create one with the sum of the masses
-	// At the centre of mass of both
-
-	// TODO 4: Conservation of momentum: m1 * v1 + m2 * v2 = (m1 + m2) * v
-
-
-	// Top view balls ------------------------------------------------------
-
-	// Every second, create a ball at the left of the screen, at a random height
-	// Random mass, from 1 kg to 100 kg
-	if (spawn_timer.ReadSec() >= 1.0)
-	{
-		spawn_timer.Start();
-
-		float mass = (float)GetRandomValue(1, 100);
-		int radius = Ball::Radius(mass);
-
-		// Keep it away from the sensor at the bottom
-		int y = GetRandomValue(radius, SCREEN_HEIGHT - 50 - radius);
-
-		BallColor color = (BallColor)GetRandomValue(BALL_RED, BALL_GHOST);
-
-		Ball* ball = new Ball(App->physics, radius, y, mass, color, circle);
-		ball->body->listener = this; // we want its collisions
-		balls.push_back(ball);
-	}
-
-	// Destroy the balls after 10 seconds
-	for (int i = (int)balls.size() - 1; i >= 0; --i)
-	{
-		if (balls[i]->life.ReadSec() >= Ball::lifetime)
-			DestroyBall(balls[i]);
-	}
-
-	for (Ball* ball : balls)
-	{
-		// Push each ball to the right with a constant force
-		b2Vec2 force(Ball::push_force, 0.0f);
-		ball->body->body->ApplyForceToCenter(force, true);
-
-		// Friction against the floor: static and dynamic
-		App->physics->ApplyFriction(ball->body, force);
-	}
-
-	// S increases the static friction coefficient. Past 1.0, back to 0
-	if (IsKeyPressed(KEY_S))
-	{
-		App->physics->static_friction += 0.1f;
-		if (App->physics->static_friction > 1.05f) // float sums: 1.0 may be 1.0000001
-			App->physics->static_friction = 0.0f;
-	}
-
-	// D increases the dynamic friction coefficient. Past 1.0, back to 0
-	if (IsKeyPressed(KEY_D))
-	{
-		App->physics->dynamic_friction += 0.1f;
-		if (App->physics->dynamic_friction > 1.05f)
-			App->physics->dynamic_friction = 0.0f;
-	}
-
 	if (IsKeyPressed(KEY_SPACE))
 	{
 		ray_on = !ray_on;
@@ -435,11 +287,6 @@ update_status ModuleGame::Update()
 
 	// All draw functions ------------------------------------------------------
 
-	for (Ball* ball : balls)
-	{
-		ball->Update();
-	}
-
 	for (PhysicEntity* entity : entities)
 	{
 		entity->Update();
@@ -456,9 +303,6 @@ update_status ModuleGame::Update()
 			}
 		}
 	}
-
-	// Show both coefficients at the bottom of the screen
-	DrawText(TextFormat("Static (S): %.1f   Dynamic (D): %.1f", App->physics->static_friction, App->physics->dynamic_friction), 10, SCREEN_HEIGHT - 30, 20, BLACK);
 
 	// ray -----------------
 	if (ray_on == true)
@@ -478,10 +322,8 @@ update_status ModuleGame::Update()
 	return UPDATE_CONTINUE;
 }
 
-// Circles play bonus_fx when they collide. Balls of the same colour merge
 void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 {
-	// Bodies that touch the sensor are destroyed
 	if (bodyA == sensor)
 	{
 		// Never destroy bodies inside a collision callback: the world is locked
@@ -494,11 +336,6 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 	if (bodyB == sensor)
 		return;
 
-	// TODO 2: Two balls of the same colour touched: keep them, merge them in Update()
-	// Never create or destroy bodies here: the world is locked
-	// Each contact arrives twice, (A, B) and (B, A): add the pair only once
-	// FindBall() tells you if a body is a ball
-
 
 	App->audio->PlayFx(bonus_fx);
 }
@@ -510,23 +347,6 @@ void ModuleGame::DestroyEntity(PhysicEntity* entity)
 	delete entity;
 }
 
-void ModuleGame::DestroyBall(Ball* ball)
-{
-	balls.erase(std::find(balls.begin(), balls.end(), ball));
-	App->physics->DestroyBody(ball->body);
-	delete ball;
-}
-
-Ball* ModuleGame::FindBall(PhysBody* pbody)
-{
-	for (Ball* ball : balls)
-	{
-		if (ball->body == pbody)
-			return ball;
-	}
-	return NULL;
-}
-
 void ModuleGame::DestroyAllEntities()
 {
 	for (PhysicEntity* entity : entities)
@@ -535,13 +355,6 @@ void ModuleGame::DestroyAllEntities()
 		delete entity;
 	}
 	entities.clear();
-
-	for (Ball* ball : balls)
-	{
-		App->physics->DestroyBody(ball->body);
-		delete ball;
-	}
-	balls.clear();
 
 	bodies_to_destroy.clear();
 	balls_to_merge.clear();
