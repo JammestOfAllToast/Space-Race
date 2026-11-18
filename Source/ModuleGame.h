@@ -12,7 +12,7 @@
 
 class PhysBody;
 class PhysicEntity;
-class Ball;
+class Ship;
 
 
 class ModuleGame : public Module
@@ -28,13 +28,12 @@ public:
 	void OnCollision(PhysBody* bodyA, PhysBody* bodyB) override;
 
 	void DestroyEntity(PhysicEntity* entity);
-	void DestroyBall(Ball* ball);
-
-	// NULL if pbody is not a ball
-	Ball* FindBall(PhysBody* pbody);
+	
 	void DestroyAllEntities();
 
 public:
+
+	Ship* ship;
 
 	std::vector<PhysicEntity*> entities;
 
@@ -50,11 +49,4 @@ public:
 	// Sensor at the bottom of the screen
 	PhysBody* sensor;
 	std::vector<PhysBody*> bodies_to_destroy;
-
-	// Top view balls
-	std::vector<Ball*> balls;
-	Timer spawn_timer;
-
-	// Pairs of balls that touched: merged in Update()
-	std::vector<std::pair<Ball*, Ball*>> balls_to_merge;
 };
