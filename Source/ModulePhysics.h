@@ -58,6 +58,7 @@ public:
 	// TODO 6: Collision filter. category: what the body is. mask: what it collides with. group: overrides both
 	PhysBody* CreateCircle(int x, int y, int radius, float density = 1.0f);
 	PhysBody* CreateRectangle(int x, int y, int half_width, int half_height);
+	PhysBody* CreateRectangleFilter(int x, int y, int half_width, int half_height, uint16 category, uint16 mask, int16 group);
 	PhysBody* CreateRectangleSensor(int x, int y, int half_width, int half_height);
 	PhysBody* CreateChain(int x, int y, const int* points, int size);
 
@@ -74,10 +75,12 @@ public:
 	float static_friction;
 	float dynamic_friction;
 
-private:
-
 	bool debug;
 	b2World* world;
+
+private:
+
+	
 
 	// Static body with no fixtures, needed to create joints like the mouse joint
 	b2Body* ground;

@@ -259,6 +259,38 @@ PhysBody* ModulePhysics::CreateRectangle(int x, int y, int half_width, int half_
 	return pbody;
 }
 
+PhysBody* ModulePhysics::CreateRectangleFilter(int x, int y, int half_width, int half_height, uint16 category, uint16 mask, int16 group)
+{
+	PhysBody* pbody = new PhysBody();
+
+	b2BodyDef body;
+	body.type = b2_dynamicBody;
+	body.position.Set(PIXEL_TO_METERS(x), PIXEL_TO_METERS(y));
+	body.userData.pointer = reinterpret_cast<uintptr_t>(pbody);
+
+	b2Body* b = world->CreateBody(&body);
+
+	b2PolygonShape box;
+	box.SetAsBox(PIXEL_TO_METERS(half_width), PIXEL_TO_METERS(half_height));
+
+	b2FixtureDef fixture;
+	fixture.shape = &box;
+	fixture.density = 1.0f;
+
+	fixture.filter.categoryBits = category;
+	fixture.filter.maskBits = mask;
+	fixture.filter.groupIndex = group;
+
+	// TODO 6: Set the collision filter of the fixture
+
+
+	b->CreateFixture(&fixture);
+
+	pbody->body = b;
+
+	return pbody;
+}
+
 // Static box that detects overlaps but does not collide (a trigger)
 PhysBody* ModulePhysics::CreateRectangleSensor(int x, int y, int half_width, int half_height)
 {

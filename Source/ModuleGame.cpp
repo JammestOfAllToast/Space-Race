@@ -9,6 +9,22 @@
 #include <algorithm>
 
 
+b2Vec2 OuterProd(b2Vec2 v1, b2Vec2 v2, b2Vec2 v3 = {1, 1}, b2Vec2 v4 = { 1, 1 }) {
+	return { v1.x * v2.x * v3.x * v4.x, v1.y * v2.y * v3.y * v4.y };
+}
+
+b2Vec2 OuterProd(b2Vec2 v, b2Rot r) {
+	return { v.x * r.c, v.y * r.c };
+}
+
+enum PhysicCategory
+{
+	CATEGORY_DEFAULT = 1 << 0,
+	CATEGORY_SHIP = 1 << 1,
+	CATEGORY_THRUSTER = 1 << 2,
+	CATEGORY_GHOST = 1 << 3
+};
+
 class PhysicEntity
 {
 protected:
@@ -85,42 +101,121 @@ private:
 	Texture2D texture;
 };
 
+class Thruster : public PhysicEntity
+{
+private:
+	Application* App;
+	Texture2D texture;
+	float thrustForce = 30;
+	b2Rot rot;
+	b2Vec2 orthagonalFriction = { 5, 1 };
+	float turnTarget;
+	static uint16 Mask() {
+		return CATEGORY_DEFAULT | CATEGORY_GHOST;
+	}
+
+	b2RevoluteJoint* joint;
+
+public:
+	Thruster(Application* _app, int _x, int _y, Texture2D _texture, PhysBody* _parent)
+		: PhysicEntity(_app->physics->CreateRectangleFilter(_x, _y, 15, 10, CATEGORY_THRUSTER, Mask(), 0))
+		, texture(_texture)
+	{
+		App = _app;
+
+		b2RevoluteJointDef jointDef;
+		jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
+		jointDef.lowerAngle = -0.25f * b2_pi; // -45 degrees
+		jointDef.upperAngle = 0.25f * b2_pi; // 45 degrees
+		jointDef.enableLimit = true;
+		jointDef.maxMotorTorque = 10.0f;
+		jointDef.motorSpeed = 0.0f;
+		jointDef.enableMotor = true;
+		joint = dynamic_cast<b2RevoluteJoint*>(App->physics->world->CreateJoint(&jointDef));
+	}
+
+	void Thrust() {
+		body->body->ApplyForceToCenter({ thrustForce * rot.c, thrustForce * rot.s }, true);
+	}
+
+	void Update() {
+		int x, y;
+		body->GetPosition(x, y);
+		rot.Set(body->GetRotation());
+
+		if (rot.GetAngle() >= turnTarget - 0.1f && rot.GetAngle() <= turnTarget + 0.1f) joint->SetMotorSpeed(0);
+		else {
+			if (rot.GetAngle() < turnTarget+ rot.GetAngle()) joint->SetMotorSpeed(1);
+			if (rot.GetAngle() > turnTarget+ rot.GetAngle()) joint->SetMotorSpeed(-1);
+		}
+
+
+
+		b2Vec2 vel = body->body->GetLinearVelocity();
+			
+		b2Vec2 velRot;
+		velRot = OuterProd(vel, rot);
+		velRot.Normalize();
+
+		b2Vec2 sideFriction = 10*OuterProd(vel, rot).y * b2Vec2(rot.s, -rot.c );
+		
+		if (vel.Length() != 0) {
+			body->body->ApplyForceToCenter(-vel, true);
+			body->body->ApplyForceToCenter(sideFriction, true);
+		}
+
+		TraceLog(LOG_INFO, "%f\n%f\n%f", rot.GetAngle()*RAD2DEG, velRot.x, velRot.y);
+		
+		
+		
+
+		Color tint = WHITE;
+		
+		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
+		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
+		vel = body->body->GetLinearVelocity();
+		DrawLine(x, y, x-METERS_TO_PIXELS(vel.x), y-METERS_TO_PIXELS(vel.y), BLUE);
+		DrawLine(x, y, x+METERS_TO_PIXELS(sideFriction.x), y+METERS_TO_PIXELS(sideFriction.y), RED);
+		//DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
+	}
+
+	friend Ship;
+};
+
 class Ship : public PhysicEntity
 {
 public:
 	Application* App;
-	Ship(Application* _app, int _x, int _y, Texture2D _texture)
-		: PhysicEntity(_app->physics->CreateRectangle(_x, _y, 50, 25))
+	Ship(Application* _app, int _x, int _y, Texture2D _texture, Texture2D _ThrusterTexture)
+		: PhysicEntity(_app->physics->CreateRectangleFilter(_x, _y, 50, 25, CATEGORY_SHIP, Mask(), 0))
 		, texture(_texture)
 	{
 		App = _app;
 		scale = { 50, 25 }; //take from ^^^^
+		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, body);
+		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, body);
+		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, body);
+		thrusters[3] = new Thruster(App, _x-40, _y-20, _ThrusterTexture, body);
 	}
 
-	void Thrust(bool _on) {
-		if (_on)
-			body->body->ApplyForceToCenter(thrustForce * rot, true);
-		thrusting = _on;
+	void Thrust() {
+		thrusters[REAR_LEFT]->Thrust();
+		thrusters[REAR_RIGHT]->Thrust();
 	}
 
 	void Turn(int axis) {
-		if (thrusting && axis)
-			body->body->ApplyForce({0, 10}, front, true);
+		thrusters[FRONT_LEFT]->turnTarget = PI * 0.25 * axis;
+		thrusters[FRONT_RIGHT]->turnTarget = PI * 0.25 * axis;
 	}
 
 	void Update() override
 	{
 		int x, y;
 		body->GetPosition(x, y);
-
-		front = { x * rot.x, (y + scale.y * 0.7f) * rot.y };
-		front = PIXEL_TO_METERS(front);
-		rear = { x * rot.x, (y - scale.y * 0.7f) * rot.y };
-		rear = PIXEL_TO_METERS(rear);
-
-
-		rot.x = std::cos(body->GetRotation());
-		rot.y = std::sin(body->GetRotation());
+		rot.Set(body->GetRotation());
+		
+		for (int i = 0; i < 4; i++) thrusters[i]->Update();
 
 		Color tint = WHITE;
 
@@ -130,15 +225,37 @@ public:
 		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
 	}
 
+	~Ship() {
+		for (int i = 0; i < 4; i++) {
+			App->physics->DestroyBody(thrusters[i]->body);
+			delete thrusters[i];
+		}
+	}
+
 private:
 
-	bool thrusting;
+	enum THRUSTERS
+	{
+		FRONT_LEFT, FRONT_RIGHT, REAR_LEFT, REAR_RIGHT
+	};
+
 	b2Vec2 front, rear;
 	float thrustForce = 15;
-	b2Vec2 rot;
+	b2Rot rot;
+	
+	float frontRot;
 	b2Vec2 scale;
+	b2Vec2 orthagonalFriction = {15, 10};
 	Texture2D texture;
+
+	Thruster* thrusters[4];
+
+	static uint16 Mask() {
+		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST;
+	}
 };
+
+
 
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
@@ -164,7 +281,7 @@ bool ModuleGame::Start()
 
 	bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
 
-	ship = new Ship(App, 200, 200, box);
+	ship = new Ship(App, 200, 200, box, box);
 	entities.push_back(ship);
 
 	// Sensor at the bottom of the screen
@@ -208,8 +325,8 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 
-	ship->Thrust(IsKeyPressedRepeat(KEY_UP));
-	ship->Turn(IsKeyPressedRepeat(KEY_RIGHT) - IsKeyPressedRepeat(KEY_LEFT));
+	if (IsKeyPressedRepeat(KEY_UP)) ship->Thrust();
+	ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
 
 	if (IsKeyPressed(KEY_SPACE))
 	{
