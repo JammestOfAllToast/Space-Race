@@ -106,7 +106,7 @@ class Thruster : public PhysicEntity
 private:
 	Application* App;
 	Texture2D texture;
-	float thrustForce = 30;
+	float thrustForce = 15;
 	b2Rot rot;
 	b2Vec2 orthagonalFriction = { 5, 1 };
 	float turnTarget;
@@ -114,57 +114,77 @@ private:
 		return CATEGORY_DEFAULT | CATEGORY_GHOST;
 	}
 
-	b2RevoluteJoint* joint;
+	b2RevoluteJoint* jointR;
+	b2WeldJoint* jointW;
 
 public:
-	Thruster(Application* _app, int _x, int _y, Texture2D _texture, PhysBody* _parent)
+	Thruster(Application* _app, int _x, int _y, Texture2D _texture, bool _turn, PhysBody* _parent)
 		: PhysicEntity(_app->physics->CreateRectangleFilter(_x, _y, 15, 10, CATEGORY_THRUSTER, Mask(), 0))
 		, texture(_texture)
 	{
 		App = _app;
-
-		b2RevoluteJointDef jointDef;
-		jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
-		jointDef.lowerAngle = -0.25f * b2_pi; // -45 degrees
-		jointDef.upperAngle = 0.25f * b2_pi; // 45 degrees
-		jointDef.enableLimit = true;
-		jointDef.maxMotorTorque = 10.0f;
-		jointDef.motorSpeed = 0.0f;
-		jointDef.enableMotor = true;
-		joint = dynamic_cast<b2RevoluteJoint*>(App->physics->world->CreateJoint(&jointDef));
+		if (_turn) {
+			b2RevoluteJointDef jointDef;
+			jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
+			jointDef.lowerAngle = -0.25f * b2_pi; // -45 degrees
+			jointDef.upperAngle = 0.25f * b2_pi; // 45 degrees
+			jointDef.enableLimit = true;
+			jointDef.maxMotorTorque = 10.0f;
+			jointDef.motorSpeed = 0.0f;
+			jointDef.enableMotor = true;
+			jointR = dynamic_cast<b2RevoluteJoint*>(App->physics->world->CreateJoint(&jointDef));
+		}
+		else {
+			b2WeldJointDef jointDef;
+			jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
+			jointW = dynamic_cast<b2WeldJoint*>(App->physics->world->CreateJoint(&jointDef));
+		}
+		
 	}
 
 	void Thrust() {
 		body->body->ApplyForceToCenter({ thrustForce * rot.c, thrustForce * rot.s }, true);
+		int x, y;
+		body->GetPosition(x, y);
+		DrawLine(x, y, x + METERS_TO_PIXELS(thrustForce * rot.c), y + METERS_TO_PIXELS(thrustForce * rot.s), GREEN);
 	}
 
 	void Update() {
 		int x, y;
 		body->GetPosition(x, y);
 		rot.Set(body->GetRotation());
+		TraceLog(LOG_INFO, "TurnTarget%f", turnTarget);
+		if (jointR != NULL) {
+			//jointR->SetMotorSpeed(0);
+			if (rot.GetAngle() >= turnTarget - 0.1f && rot.GetAngle() <= turnTarget + 0.1f) jointR->SetMotorSpeed(0);
+			else {
+				if (rot.GetAngle() < turnTarget + rot.GetAngle()) jointR->SetMotorSpeed(-10);
+				if (rot.GetAngle() > turnTarget + rot.GetAngle()) jointR->SetMotorSpeed(10);
+			}
+			
+			rot.Set(body->GetRotation());
 
-		if (rot.GetAngle() >= turnTarget - 0.1f && rot.GetAngle() <= turnTarget + 0.1f) joint->SetMotorSpeed(0);
-		else {
-			if (rot.GetAngle() < turnTarget+ rot.GetAngle()) joint->SetMotorSpeed(1);
-			if (rot.GetAngle() > turnTarget+ rot.GetAngle()) joint->SetMotorSpeed(-1);
 		}
+		
 
 
 
 		b2Vec2 vel = body->body->GetLinearVelocity();
-			
-		b2Vec2 velRot;
-		velRot = OuterProd(vel, rot);
-		velRot.Normalize();
+		
+		
+		b2Vec2 VelNorm = vel;
+		VelNorm.Normalize();
+		b2Rot velDir;
+		velDir.c = VelNorm.x;
+		velDir.s = VelNorm.y;
 
-		b2Vec2 sideFriction = 10*OuterProd(vel, rot).y * b2Vec2(rot.s, -rot.c );
+		b2Vec2 sideFriction = -10 * (vel.x * rot.s - vel.y * rot.c)* b2Vec2(rot.s, -rot.c);
 		
 		if (vel.Length() != 0) {
 			body->body->ApplyForceToCenter(-vel, true);
 			body->body->ApplyForceToCenter(sideFriction, true);
 		}
 
-		TraceLog(LOG_INFO, "%f\n%f\n%f", rot.GetAngle()*RAD2DEG, velRot.x, velRot.y);
 		
 		
 		
@@ -177,6 +197,7 @@ public:
 		vel = body->body->GetLinearVelocity();
 		DrawLine(x, y, x-METERS_TO_PIXELS(vel.x), y-METERS_TO_PIXELS(vel.y), BLUE);
 		DrawLine(x, y, x+METERS_TO_PIXELS(sideFriction.x), y+METERS_TO_PIXELS(sideFriction.y), RED);
+		
 		//DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
 	}
 
@@ -193,10 +214,10 @@ public:
 	{
 		App = _app;
 		scale = { 50, 25 }; //take from ^^^^
-		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, body);
-		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, body);
-		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, body);
-		thrusters[3] = new Thruster(App, _x-40, _y-20, _ThrusterTexture, body);
+		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, true, body);
+		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, true, body);
+		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, false, body);
+		thrusters[3] = new Thruster(App, _x-40, _y-20, _ThrusterTexture, false, body);
 	}
 
 	void Thrust() {
@@ -325,7 +346,7 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 
-	if (IsKeyPressedRepeat(KEY_UP)) ship->Thrust();
+	if (IsKeyDown(KEY_UP)) ship->Thrust();
 	ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
 
 	if (IsKeyPressed(KEY_SPACE))
