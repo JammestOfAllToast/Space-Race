@@ -106,8 +106,9 @@ class Thruster : public PhysicEntity
 private:
 	Application* App;
 	Texture2D texture;
-	float thrustForce = 15;
+	float thrustForce = 60;
 	b2Rot rot;
+	b2Rot parentRot;
 	b2Vec2 orthagonalFriction = { 5, 1 };
 	float turnTarget;
 	static uint16 Mask() {
@@ -116,6 +117,8 @@ private:
 
 	b2RevoluteJoint* jointR;
 	b2WeldJoint* jointW;
+
+	bool drifting;
 
 public:
 	Thruster(Application* _app, int _x, int _y, Texture2D _texture, bool _turn, PhysBody* _parent)
@@ -155,16 +158,23 @@ public:
 		rot.Set(body->GetRotation());
 		TraceLog(LOG_INFO, "TurnTarget%f", turnTarget);
 		if (jointR != NULL) {
+			//if (drifting) turnTarget = -turnTarget;
 			//jointR->SetMotorSpeed(0);
-			if (rot.GetAngle() >= turnTarget - 0.1f && rot.GetAngle() <= turnTarget + 0.1f) jointR->SetMotorSpeed(0);
+			if (rot.GetAngle() >= turnTarget - 0.1f && rot.GetAngle() <= turnTarget + 0.1f) {
+				//body->body->SetTransform({ PIXEL_TO_METERS(x), PIXEL_TO_METERS(y) }, turnTarget + parentRot.GetAngle());
+				jointR->SetMotorSpeed(0);
+			}
 			else {
-				if (rot.GetAngle() < turnTarget + rot.GetAngle()) jointR->SetMotorSpeed(-10);
-				if (rot.GetAngle() > turnTarget + rot.GetAngle()) jointR->SetMotorSpeed(10);
+			
+				if (rot.GetAngle() < turnTarget + parentRot.GetAngle()) jointR->SetMotorSpeed(-5);
+				if (rot.GetAngle() > turnTarget + parentRot.GetAngle()) jointR->SetMotorSpeed(5);
 			}
 			
 			rot.Set(body->GetRotation());
 
+
 		}
+	
 		
 
 
@@ -182,7 +192,8 @@ public:
 		
 		if (vel.Length() != 0) {
 			body->body->ApplyForceToCenter(-vel, true);
-			body->body->ApplyForceToCenter(sideFriction, true);
+			if (!drifting) body->body->ApplyForceToCenter(sideFriction, true);
+
 		}
 
 		
@@ -213,7 +224,7 @@ public:
 		, texture(_texture)
 	{
 		App = _app;
-		scale = { 50, 25 }; //take from ^^^^
+
 		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, true, body);
 		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, true, body);
 		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, false, body);
@@ -227,7 +238,17 @@ public:
 
 	void Turn(int axis) {
 		thrusters[FRONT_LEFT]->turnTarget = PI * 0.25 * axis;
+		thrusters[FRONT_LEFT]->parentRot = rot;
 		thrusters[FRONT_RIGHT]->turnTarget = PI * 0.25 * axis;
+		thrusters[FRONT_RIGHT]->parentRot = rot;
+
+	}
+
+	void Drift(bool drifting) {
+		thrusters[REAR_LEFT]->drifting = drifting;
+		thrusters[REAR_RIGHT]->drifting = drifting;
+		thrusters[FRONT_LEFT]->drifting = drifting;
+		thrusters[FRONT_RIGHT]->drifting = drifting;
 	}
 
 	void Update() override
@@ -259,16 +280,8 @@ private:
 	{
 		FRONT_LEFT, FRONT_RIGHT, REAR_LEFT, REAR_RIGHT
 	};
-
-	b2Vec2 front, rear;
-	float thrustForce = 15;
 	b2Rot rot;
-	
-	float frontRot;
-	b2Vec2 scale;
-	b2Vec2 orthagonalFriction = {15, 10};
 	Texture2D texture;
-
 	Thruster* thrusters[4];
 
 	static uint16 Mask() {
@@ -347,6 +360,7 @@ update_status ModuleGame::Update()
 	bodies_to_destroy.clear();
 
 	if (IsKeyDown(KEY_UP)) ship->Thrust();
+	ship->Drift(IsKeyDown(KEY_SPACE));
 	ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
 
 	if (IsKeyPressed(KEY_SPACE))
