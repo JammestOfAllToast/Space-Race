@@ -14,7 +14,7 @@ b2Vec2 OuterProd(b2Vec2 v1, b2Vec2 v2, b2Vec2 v3 = {1, 1}, b2Vec2 v4 = { 1, 1 })
 }
 
 b2Vec2 OuterProd(b2Vec2 v, b2Rot r) {
-	return { v.x * r.c, v.y * r.c };
+	return { v.x * r.c, v.y * r.s };
 }
 
 enum PhysicCategory
@@ -22,7 +22,8 @@ enum PhysicCategory
 	CATEGORY_DEFAULT = 1 << 0,
 	CATEGORY_SHIP = 1 << 1,
 	CATEGORY_THRUSTER = 1 << 2,
-	CATEGORY_GHOST = 1 << 3
+	CATEGORY_PROJECTILE = 1 << 3,
+	CATEGORY_GHOST = 1 << 4
 };
 
 class PhysicEntity
@@ -156,7 +157,7 @@ public:
 		int x, y;
 		body->GetPosition(x, y);
 		rot.Set(body->GetRotation());
-		TraceLog(LOG_INFO, "TurnTarget%f", turnTarget);
+		//TraceLog(LOG_INFO, "TurnTarget%f", turnTarget);
 		if (jointR != NULL) {
 			//if (drifting) turnTarget = -turnTarget;
 			//jointR->SetMotorSpeed(0);
@@ -175,10 +176,6 @@ public:
 
 		}
 	
-		
-
-
-
 		b2Vec2 vel = body->body->GetLinearVelocity();
 		
 		
@@ -196,10 +193,6 @@ public:
 
 		}
 
-		
-		
-		
-
 		Color tint = WHITE;
 		
 		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
@@ -213,6 +206,47 @@ public:
 	}
 
 	friend Ship;
+};
+
+class Projectile : public PhysicEntity
+{
+public:
+	Application* App;
+	Projectile(Application* _app, int _x, int _y, b2Vec2 startVel, b2Rot _rot, Texture2D _texture)
+		: PhysicEntity(_app->physics->CreateCircleFilter(_x, _y, 10, CATEGORY_PROJECTILE, Mask(), 0))
+		, texture(_texture)
+	{
+		vel = /*startVel +*/ startVel;
+		App = _app;
+		rot = _rot;
+		TraceLog(LOG_INFO, "Pro:%f", rot.GetAngle());
+
+	}
+
+	void Update() override
+	{
+		int x, y;
+		body->GetPosition(x, y);
+		
+
+		body->body->SetLinearVelocity(vel + OuterProd({15, 15}, rot));
+
+		Color tint = WHITE;
+
+		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
+		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
+		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
+	}
+
+private:
+	b2Rot rot;
+	Texture2D texture;
+	b2Vec2 vel;
+
+	static uint16 Mask() {
+		return CATEGORY_DEFAULT | CATEGORY_GHOST;
+	}
 };
 
 class Ship : public PhysicEntity
@@ -242,6 +276,13 @@ public:
 		thrusters[FRONT_RIGHT]->turnTarget = PI * 0.25 * axis;
 		thrusters[FRONT_RIGHT]->parentRot = rot;
 
+	}
+
+	void Shoot() {
+		int x, y;
+		body->GetPosition(x, y);
+		TraceLog(LOG_INFO, "rot:%f", rot.GetAngle());
+		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, texture));
 	}
 
 	void Drift(bool drifting) {
@@ -288,6 +329,7 @@ private:
 		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST;
 	}
 };
+
 
 
 
@@ -369,6 +411,8 @@ update_status ModuleGame::Update()
 		ray.x = GetMouseX();
 		ray.y = GetMouseY();
 	}
+
+	if (IsKeyPressed(KEY_E)) ship->Shoot();
 
 	if (IsKeyPressed(KEY_ONE))
 	{
