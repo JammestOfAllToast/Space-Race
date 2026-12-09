@@ -23,7 +23,8 @@ enum PhysicCategory
 	CATEGORY_SHIP = 1 << 1,
 	CATEGORY_THRUSTER = 1 << 2,
 	CATEGORY_PROJECTILE = 1 << 3,
-	CATEGORY_GHOST = 1 << 4
+	CATEGORY_ASTEROID = 1 << 4,
+	CATEGORY_GHOST = 1 << 5
 };
 
 class PhysicEntity
@@ -245,7 +246,7 @@ private:
 	b2Vec2 vel;
 
 	static uint16 Mask() {
-		return CATEGORY_DEFAULT | CATEGORY_GHOST;
+		return CATEGORY_DEFAULT | CATEGORY_GHOST | CATEGORY_ASTEROID;
 	}
 };
 
@@ -326,9 +327,44 @@ private:
 	Thruster* thrusters[4];
 
 	static uint16 Mask() {
-		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST;
+		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_ASTEROID;
 	}
 };
+
+
+class Asteroid : public PhysicEntity
+{
+public:
+	Application* App;
+	Asteroid(Application* _app, int _x, int _y, Texture2D _texture)
+		: PhysicEntity(_app->physics->CreateCircleFilter(_x, _y, 50, CATEGORY_ASTEROID, Mask(), 0, 1000))
+		, texture(_texture)
+	{
+		App = _app;	
+	}
+
+	void Update() override
+	{
+		int x, y;
+		body->GetPosition(x, y);
+
+		Color tint = WHITE;
+
+		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
+		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
+		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
+	}
+
+private:
+
+	Texture2D texture;
+
+	static uint16 Mask() {
+		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_PROJECTILE;
+	}
+};
+
 
 
 
@@ -360,9 +396,13 @@ bool ModuleGame::Start()
 	ship = new Ship(App, 200, 200, box, box);
 	entities.push_back(ship);
 
+	entities.push_back(new Asteroid(App, 500, 500, rick));
+
 	// Sensor at the bottom of the screen
 	sensor = App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25);
 	sensor->listener = this;
+
+
 
 	return ret;
 }
@@ -491,7 +531,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 	if (bodyB == sensor)
 		return;
 
-
+	
 	App->audio->PlayFx(bonus_fx);
 }
 
