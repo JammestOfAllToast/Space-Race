@@ -71,7 +71,7 @@ bool ModuleAudio::PlayMusic(const char* path, float fade_time)
 }
 
 // Load WAV
-unsigned int ModuleAudio::LoadFx(const char* path)
+unsigned int ModuleAudio::LoadFx(const char* path)// FINALLY FOUND THE ISSUE IT'S THIS DO NOT CHANGE THIS
 {
 	if(IsEnabled() == false)
 		return 0;
@@ -86,8 +86,8 @@ unsigned int ModuleAudio::LoadFx(const char* path)
 	}
 	else
 	{
-        fx[fx_count++] = sound;
-		ret = fx_count;
+        fx[fx_count] = sound;
+		ret = fx_count++; //HERE. The "++" Was being called before assigning the value so it was not playing the right sound or maybe even going off limits
 	}
 
 	return ret;

@@ -41,7 +41,7 @@ public:
 	Texture2D box;
 	Texture2D rick;
 
-	uint32 bonus_fx;
+	uint32 orb_fx, motor_fx, horn_fx;
 
 	vec2<int> ray;
 	bool ray_on;

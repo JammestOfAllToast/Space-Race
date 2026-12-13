@@ -44,6 +44,18 @@ public:
 
 public:
 	PhysBody* body;
+
+	int GetPosX() 
+	{
+		b2Vec2 pos = body->body->GetPosition();
+		return METERS_TO_PIXELS(pos.x);
+	};
+	int GetPosY() 
+	{
+		b2Vec2 pos = body->body->GetPosition();
+		return METERS_TO_PIXELS(pos.y);
+	};
+	// Yes I did these because I'm lazy -Dr. D
 };
 
 class Circle : public PhysicEntity
@@ -340,8 +352,7 @@ ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start
 	sensor = NULL;
 }
 
-ModuleGame::~ModuleGame()
-{}
+ModuleGame::~ModuleGame(){}
 
 // Load assets
 bool ModuleGame::Start()
@@ -349,13 +360,22 @@ bool ModuleGame::Start()
 	LOG("Loading Intro assets");
 	bool ret = true;
 
-	App->renderer->camera.x = App->renderer->camera.y = 0;
+	App->renderer->camera.x = 0;
+	App->renderer->camera.y = 0;
 
 	circle = LoadTexture("Assets/wheel.png");
 	box = LoadTexture("Assets/crate.png");
 	rick = LoadTexture("Assets/rick_head.png");
 
-	bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
+	//bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
+
+	orb_fx = App->audio->LoadFx("Assets/Audio/orb.mp3");
+	motor_fx = App->audio->LoadFx("Assets/Audio/motor.mp3");
+	horn_fx = App->audio->LoadFx("Assets/Audio/horn.mp3");
+
+	//App->audio->PlayMusic("Assets/Audio/music.mp3", 0.0f); 
+	// Just not working idk why ask for help to grok or sum shit I ain't dealing with this, had to stumble around for almost an HOUR
+	// Cuz of a goddamn misplaced "++".
 
 	ship = new Ship(App, 200, 200, box, box);
 	entities.push_back(ship);
@@ -363,6 +383,8 @@ bool ModuleGame::Start()
 	// Sensor at the bottom of the screen
 	sensor = App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25);
 	sensor->listener = this;
+
+	
 
 	return ret;
 }
@@ -401,6 +423,13 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 
+	/*
+	App->renderer->camera.x = ship->GetPosX();
+	App->renderer->camera.y = ship->GetPosY();
+	Sorry y'all but this doesn't work as intended. In fact it doesn't work at all.
+	*/
+
+
 	if (IsKeyDown(KEY_UP)) ship->Thrust();
 	ship->Drift(IsKeyDown(KEY_SPACE));
 	ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
@@ -411,6 +440,16 @@ update_status ModuleGame::Update()
 		ray.x = GetMouseX();
 		ray.y = GetMouseY();
 	}
+	// AUDIO DEBUG:
+
+	if (!App->audio->IsEnabled()) printf("Alan. We are so fucked. (Music isn't working)");
+
+	if (IsKeyPressed(KEY_C))
+		App->audio->PlayFx(motor_fx);
+	if (IsKeyPressed(KEY_V))
+		App->audio->PlayFx(orb_fx);
+	if (IsKeyPressed(KEY_B))
+		App->audio->PlayFx(horn_fx);
 
 	if (IsKeyPressed(KEY_E)) ship->Shoot();
 
@@ -492,7 +531,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		return;
 
 
-	App->audio->PlayFx(bonus_fx);
+	App->audio->PlayFx(orb_fx);
 }
 
 void ModuleGame::DestroyEntity(PhysicEntity* entity)
