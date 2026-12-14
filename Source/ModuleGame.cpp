@@ -349,7 +349,7 @@ bool ModuleGame::Start()
 	LOG("Loading Intro assets");
 	bool ret = true;
 
-	App->renderer->camera.x = App->renderer->camera.y = 0;
+	App->renderer->camera.target.x = App->renderer->camera.target.y = 0;
 
 	circle = LoadTexture("Assets/wheel.png");
 	box = LoadTexture("Assets/crate.png");
@@ -387,6 +387,7 @@ bool ModuleGame::CleanUp()
 // Update: draw background
 update_status ModuleGame::Update()
 {
+	Vector2 MousePos = GetScreenToWorld2D(GetMousePosition(), App->renderer->camera);
 	// Destroy the bodies that touched the sensor
 	for (PhysBody* body : bodies_to_destroy)
 	{
@@ -408,22 +409,22 @@ update_status ModuleGame::Update()
 	if (IsKeyPressed(KEY_SPACE))
 	{
 		ray_on = !ray_on;
-		ray.x = GetMouseX();
-		ray.y = GetMouseY();
+		ray.x = MousePos.x;
+		ray.y = MousePos.y;
 	}
 
 	if (IsKeyPressed(KEY_E)) ship->Shoot();
 
 	if (IsKeyPressed(KEY_ONE))
 	{
-		Circle* c = new Circle(App->physics, GetMouseX(), GetMouseY(), circle);
+		Circle* c = new Circle(App->physics, MousePos.x, MousePos.y, circle);
 		c->body->listener = this;
 		entities.push_back(c);
 	}
 
 	if (IsKeyPressed(KEY_TWO))
 	{
-		entities.push_back(new Box(App->physics, GetMouseX(), GetMouseY(), box));
+		entities.push_back(new Box(App->physics, MousePos.x, MousePos.y, box));
 	}
 
 	if (IsKeyPressed(KEY_BACKSPACE))
@@ -434,8 +435,8 @@ update_status ModuleGame::Update()
 	// Prepare for raycast ------------------------------------------------------
 
 	vec2i mouse;
-	mouse.x = GetMouseX();
-	mouse.y = GetMouseY();
+	mouse.x = MousePos.x;
+	mouse.y = MousePos.y;
 	int ray_hit = ray.DistanceTo(mouse);
 
 	vec2f normal(0.0f, 0.0f);
@@ -474,6 +475,15 @@ update_status ModuleGame::Update()
 		}
 	}
 
+	if (ship)
+	{
+		int bodX = 0;
+		int bodY = 0;
+		ship->body->GetPosition(bodX, bodY);
+		App->renderer->camera.target.x = bodX;
+		App->renderer->camera.target.y = bodY;
+	}
+
 	return UPDATE_CONTINUE;
 }
 
@@ -509,6 +519,7 @@ void ModuleGame::DestroyAllEntities()
 		App->physics->DestroyBody(entity->body);
 		delete entity;
 	}
+	ship = NULL;
 	entities.clear();
 
 	bodies_to_destroy.clear();
