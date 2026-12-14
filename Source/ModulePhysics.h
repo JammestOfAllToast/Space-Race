@@ -25,6 +25,12 @@
 #define METERS_TO_PIXELS(m) ((int) floor(PIXELS_PER_METER * (m)))
 #define PIXEL_TO_METERS(p)  ((float) METER_PER_PIXEL * (p))
 
+
+enum class PbodyType
+{
+	DEFAULT, STATIC, SHIP, PROJECTILE, ASTEROID
+};
+
 // Small class to return to other modules to track position and rotation of physics bodies
 class PhysBody
 {
@@ -40,6 +46,7 @@ public:
 public:
 	b2Body* body;
 	// Module that listens to the collisions of this body
+	PbodyType type = PbodyType::DEFAULT;
 	Module* listener;
 };
 

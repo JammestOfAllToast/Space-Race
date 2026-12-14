@@ -253,7 +253,6 @@ PhysBody* ModulePhysics::CreateCircleFilter(int x, int y, int radius, uint16 cat
 	fixture.filter.maskBits = mask;
 	fixture.filter.groupIndex = group;
 
-
 	b->CreateFixture(&fixture);
 
 	pbody->body = b;
