@@ -18,13 +18,25 @@ bool ModuleRender::Init()
 {
 	LOG("Creating Renderer context");
 	bool ret = true;
-
+    camera.target.x = 0;
+    camera.target.y = 0;
+    camera.offset.x = SCREEN_WIDTH / 2;
+    camera.offset.y = SCREEN_HEIGHT / 2;
+    camera.rotation = 0;
+    camera.zoom = 0.65;    
 	return ret;
 }
 
 // PreUpdate: clear buffer
 update_status ModuleRender::PreUpdate()
 {
+
+    // NOTE: This function setups render batching system for
+    // maximum performance, all consecutive Draw() calls are
+    // not processed until EndDrawing() is called
+    BeginDrawing();
+    BeginMode2D(camera);
+
 	return UPDATE_CONTINUE;
 }
 
@@ -32,12 +44,6 @@ update_status ModuleRender::PreUpdate()
 update_status ModuleRender::Update()
 {
     ClearBackground(background);
-
-    // NOTE: This function setups render batching system for
-    // maximum performance, all consecutive Draw() calls are
-    // not processed until EndDrawing() is called
-    BeginDrawing();
-
 	return UPDATE_CONTINUE;
 }
 
@@ -45,6 +51,7 @@ update_status ModuleRender::Update()
 update_status ModuleRender::PostUpdate()
 {
     // Draw everything in our batch!
+    EndMode2D();
     DrawFPS(10, 10);
 
     EndDrawing();
@@ -68,14 +75,14 @@ bool ModuleRender::Draw(Texture2D texture, int x, int y, const Rectangle* sectio
 {
 	bool ret = true;
 
-	float scale = 1.0f;
+	float scale = 1.0;
     Vector2 position = { (float)x, (float)y };
     Rectangle rect = { 0.f, 0.f, (float)texture.width, (float)texture.height };
 
     if (section != NULL) rect = *section;
 
-    position.x = (float)(x-pivot_x) * scale + camera.x;
-    position.y = (float)(y-pivot_y) * scale + camera.y;
+    position.x = (float)(x - pivot_x) * scale;
+    position.y = (float)(y - pivot_y) * scale;
 
 	rect.width *= scale;
 	rect.height *= scale;
