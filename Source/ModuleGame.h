@@ -28,6 +28,8 @@ public:
 	void OnCollision(PhysBody* bodyA, PhysBody* bodyB) override;
 
 	void DestroyEntity(PhysicEntity* entity);
+
+	void AddToDestroy(PhysBody* body);
 	
 	void DestroyAllEntities();
 

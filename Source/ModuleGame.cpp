@@ -154,6 +154,10 @@ public:
 		DrawLine(x, y, x + METERS_TO_PIXELS(thrustForce * rot.c), y + METERS_TO_PIXELS(thrustForce * rot.s), GREEN);
 	}
 
+	void Reverse() {
+		body->body->ApplyForceToCenter({- thrustForce * rot.c /2,- thrustForce * rot.s /2}, true);
+	}
+
 	void Update() {
 		int x, y;
 		body->GetPosition(x, y);
@@ -221,11 +225,15 @@ public:
 		App = _app;
 		rot = _rot;
 		TraceLog(LOG_INFO, "Pro:%f", rot.GetAngle());
-
+		body->type = PbodyType::PROJECTILE;
 	}
 
 	void Update() override
 	{
+		lifetime -= PHYSICS_DT;
+		if (lifetime <= 0) {
+			App->scene_intro->AddToDestroy(body);
+		}
 		int x, y;
 		body->GetPosition(x, y);
 		
@@ -244,6 +252,7 @@ private:
 	b2Rot rot;
 	Texture2D texture;
 	b2Vec2 vel;
+	float lifetime = 10;
 
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_GHOST | CATEGORY_ASTEROID;
@@ -259,7 +268,7 @@ public:
 		, texture(_texture)
 	{
 		App = _app;
-
+		body->type = PbodyType::SHIP;
 		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, true, body);
 		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, true, body);
 		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, false, body);
@@ -267,8 +276,15 @@ public:
 	}
 
 	void Thrust() {
+		if (crashCooldown != -1) return;
 		thrusters[REAR_LEFT]->Thrust();
 		thrusters[REAR_RIGHT]->Thrust();
+	}
+
+	void Reverse() {
+		if (crashCooldown != -1) return;
+		thrusters[REAR_LEFT]->Reverse();
+		thrusters[REAR_RIGHT]->Reverse();
 	}
 
 	void Turn(int axis) {
@@ -279,11 +295,11 @@ public:
 
 	}
 
-	void Shoot() {
+	PhysicEntity* Shoot() {
 		int x, y;
 		body->GetPosition(x, y);
-		TraceLog(LOG_INFO, "rot:%f", rot.GetAngle());
 		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, texture));
+		return App->scene_intro->entities.back();
 	}
 
 	void Drift(bool drifting) {
@@ -293,8 +309,27 @@ public:
 		thrusters[FRONT_RIGHT]->drifting = drifting;
 	}
 
+	void Crash(int _x, int _y) {
+		int x, y;
+		body->GetPosition(x, y);
+		b2Vec2 direction = { PIXEL_TO_METERS(x - _x), PIXEL_TO_METERS(y - _y) };
+		direction.Normalize();
+		body->body->ApplyLinearImpulseToCenter(7*body->body->GetLinearVelocity().Length()*direction, true);
+		
+		crashCooldown = crashFullTime;
+	}
+
 	void Update() override
 	{
+		if (crashCooldown > 0 && crashCooldown != -1) {
+			crashCooldown -= PHYSICS_DT;
+			if (crashCooldown > crashFullTime/2)
+				body->body->ApplyTorque(200 * (crashCooldown/2), false);
+		}
+		else {
+			crashCooldown = -1;
+		}
+	
 		int x, y;
 		body->GetPosition(x, y);
 		rot.Set(body->GetRotation());
@@ -325,6 +360,8 @@ private:
 	b2Rot rot;
 	Texture2D texture;
 	Thruster* thrusters[4];
+	float crashCooldown = -1;
+	float crashFullTime = 2;
 
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_ASTEROID;
@@ -341,6 +378,8 @@ public:
 		, texture(_texture)
 	{
 		App = _app;	
+		body->type = PbodyType::ASTEROID;
+		body->body->SetType(b2_staticBody);
 	}
 
 	void Update() override
@@ -394,13 +433,15 @@ bool ModuleGame::Start()
 	bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
 
 	ship = new Ship(App, 200, 200, box, box);
+	ship->body->listener = this;
 	entities.push_back(ship);
 
-	entities.push_back(new Asteroid(App, 500, 500, rick));
+	entities.push_back(new Asteroid(App, 800, 150, rick));
 
 	// Sensor at the bottom of the screen
 	sensor = App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25);
 	sensor->listener = this;
+	
 
 
 
@@ -440,10 +481,14 @@ update_status ModuleGame::Update()
 		}
 	}
 	bodies_to_destroy.clear();
-
-	if (IsKeyDown(KEY_UP)) ship->Thrust();
-	ship->Drift(IsKeyDown(KEY_SPACE));
-	ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
+	if (ship->body != (PhysBody*) 0xDDDDDDDD) {
+		if (IsKeyDown(KEY_UP)) ship->Thrust();
+		if (IsKeyDown(KEY_DOWN)) ship->Reverse();
+		ship->Drift(IsKeyDown(KEY_SPACE));
+		ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
+		if (IsKeyPressed(KEY_E)) ship->Shoot()->body->listener = this;
+	}
+	
 
 	if (IsKeyPressed(KEY_SPACE))
 	{
@@ -452,7 +497,7 @@ update_status ModuleGame::Update()
 		ray.y = GetMouseY();
 	}
 
-	if (IsKeyPressed(KEY_E)) ship->Shoot();
+	
 
 	if (IsKeyPressed(KEY_ONE))
 	{
@@ -523,22 +568,40 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 	{
 		// Never destroy bodies inside a collision callback: the world is locked
 		// Keep them in a list and destroy them in Update()
-		if (bodyB != NULL && std::find(bodies_to_destroy.begin(), bodies_to_destroy.end(), bodyB) == bodies_to_destroy.end())
-			bodies_to_destroy.push_back(bodyB);
+		AddToDestroy(bodyB);
 		return;
 	}
 
 	if (bodyB == sensor)
 		return;
-
 	
+	if (bodyB->type == PbodyType::ASTEROID) {
+		if (bodyA->type == PbodyType::PROJECTILE) {
+			//ADD EXPLOSION SOUND HERE
+			AddToDestroy(bodyB);
+			AddToDestroy(bodyA);
+		}
+		if (bodyA->type == PbodyType::SHIP) {
+			int x, y;
+			bodyB->GetPosition(x, y);
+			ship->Crash(x, y);
+		}
+	}
+
 	App->audio->PlayFx(bonus_fx);
+}
+
+void ModuleGame::AddToDestroy(PhysBody* body) {
+	if (body != NULL && std::find(bodies_to_destroy.begin(), bodies_to_destroy.end(), body) == bodies_to_destroy.end())
+		bodies_to_destroy.push_back(body);
 }
 
 void ModuleGame::DestroyEntity(PhysicEntity* entity)
 {
 	entities.erase(std::find(entities.begin(), entities.end(), entity));
+	
 	App->physics->DestroyBody(entity->body);
+
 	delete entity;
 }
 
