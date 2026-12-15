@@ -305,6 +305,7 @@ public:
 		thrusters[FRONT_LEFT]->drifting = drifting;
 		thrusters[FRONT_RIGHT]->drifting = drifting;
 		if (drifting && !App->audio->isFxPlaying(App->scene_intro->drift_fx)) App->audio->PlayFx(App->scene_intro->drift_fx);
+		else if(!drifting) App->audio->StopFx(App->scene_intro->drift_fx);
 	}
 
 	void Update() override
@@ -373,7 +374,7 @@ bool ModuleGame::Start()
 	//bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
 
 	 thrust_fx = App->audio->LoadFx("Assets/Audio/thrust.wav");
-	 drift_fx = App->audio->LoadFx("Assets/Audio/drift.mp3");
+	 drift_fx = App->audio->LoadFx("Assets/Audio/drift.wav");
 	 collide_fx = App->audio->LoadFx("Assets/Audio/collision.wav");
 	 crash_fx = App->audio->LoadFx("Assets/Audio/crash.wav");
 	 lap_fx = App->audio->LoadFx("Assets/Audio/lap.wav");
