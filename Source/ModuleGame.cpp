@@ -596,8 +596,6 @@ update_status ModuleGame::Update()
 
 	App->audio->UpdateMusic();
 
-	if (IsKeyPressed(KEY_E)) ship->Shoot();
-
 	if (IsKeyPressed(KEY_ONE))
 	{
 		Circle* c = new Circle(App->physics, MousePos.x, MousePos.y, circle);
