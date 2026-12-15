@@ -125,15 +125,15 @@ private:
 	b2Rot rot;
 	b2Rot parentRot;
 	b2Vec2 orthagonalFriction = { 5, 1 };
-	float turnTarget;
+	float turnTarget = 0.0f;
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_GHOST;
 	}
 
-	b2RevoluteJoint* jointR;
-	b2WeldJoint* jointW;
+	b2RevoluteJoint* jointR = NULL;
+	b2WeldJoint* jointW = NULL;
 
-	bool drifting;
+	bool drifting = false;
 	bool flip_x = false;
 	bool flip_y = false;
 
@@ -143,8 +143,6 @@ public:
 		, texture(_texture)
 	{
 		App = _app;
-
-		body->type = PbodyType::SHIP;
 
 		if (_turn) {
 			b2RevoluteJointDef jointDef;
@@ -575,7 +573,7 @@ update_status ModuleGame::Update()
 		}
 	}
 	bodies_to_destroy.clear();
-	if (ship->body != (PhysBody*) 0xDDDDDDDD) {
+	if (ship != NULL) {
 		if (IsKeyDown(KEY_UP)) ship->Thrust();
 		else App->audio->StopFx(thrust_fx);
 		if (IsKeyDown(KEY_DOWN)) ship->Reverse();
@@ -686,6 +684,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		{
 			bodyA->ship->currentFlag = 0;
 			bodyA->ship->laps++;
+			App->audio->LoadFx("lap_fx");
 			LOG("A lap was updated");
 			if (bodyA->ship->laps == 3)
 			{
@@ -695,25 +694,12 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		}
 		return;
 	}
-	
-	/*for (uint i = 0; i < flags.size(); i++)
-	{
-		if (bodyA == flags.at(i))
-		{
-			// Never destroy bodies inside a collision callback: the world is locked
-			// Keep them in a list and destroy them in Update()
-			AddToDestroy(bodyB);
-			return;
-		}
 
-		if (bodyB == flags.at(i))
-			return;
-	}*/
 	
 	if (bodyA->type == PbodyType::WALL)
 	{
 		if (bodyB->type == PbodyType::PROJECTILE) AddToDestroy(bodyB);
-		if (bodyB->type == PbodyType::SHIP) ship->HitWall(bodyA);
+		if (bodyB->type == PbodyType::SHIP) bodyB->ship->HitWall(bodyA);
 		if (!App->audio->isFxPlaying(collide_fx)) App->audio->PlayFx(collide_fx);
 		return;
 	}
@@ -729,7 +715,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		if (bodyA->type == PbodyType::SHIP) {
 			int x, y;
 			bodyB->GetPosition(x, y);
-			ship->Crash(x, y);
+			bodyA->ship->Crash(x, y);
 		}
 	}
 
