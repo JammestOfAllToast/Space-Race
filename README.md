@@ -1,29 +1,27 @@
-# {Project Name}
+PROJECT 02: SPACE DRIFT RACING (PHYSICS II - UPC CITM)
 
-## Description
+ORIGINAL GAME:
+None, this is our original work.
 
-{project description}
+TEAM MEMBERS:
+- FERNANDO GARCIA SALES
+- JAVIER JIMENEZ MUNOZ
+- JOAO DE QUEIROZ
+- SHAHEER ALI W.
+- ADRIA PAVON
 
-## Key Features
+GITHUB REPOSITORY:
+https://github.com/JammestOfAllToast/Space-Race
 
- - {Feature01}
- - {Feature02}
- - {Feature03}
- - {Feature04}
- 
-## Controls
+CONTROLS:
+- W / Up Arrow: Accelerate
+- S / Down Arrow: Brake / Reverse
+- A / D or Left / Right Arrows: Steer
+- Spacebar: Initiate & Hold Drift
+- E: Fire Laser Projectile (destroys shortcut asteroids)
+- R: Restart Race (after finishing 3 laps)
+- F1: Toggle Physics Debug Hitboxes & Mouse Joint
+- F2: Toggle Ghost Mode (No Collisions)
 
- - {ControlsScheme}
-
-## Developers
-
- - {Dev01} - {Role(s)}
- - {Dev02} - {Role(s)}
- - {Dev03} - {Role(s)}
- - {Dev04} - {Role(s)}
-
-## License
-
-This project is licensed under an unmodified MIT license, which is an OSI-certified license that allows static linking with closed source software. Check [LICENSE](LICENSE) for further details.
-
-{AdditionalLicenses}
+DIFFERENCES WITH THE ORIGINAL:
+- This is our own original game.
