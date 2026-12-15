@@ -810,11 +810,11 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 	if (ship != NULL && gameState == GameState::RACING) {
-		if (IsKeyDown(KEY_UP)) ship->Thrust();
+		if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) ship->Thrust();
 		else App->audio->StopFx(thrust_fx);
-		if (IsKeyDown(KEY_DOWN)) ship->Reverse();
+		if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) ship->Reverse();
 		ship->Drift(IsKeyDown(KEY_SPACE));
-		ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
+		ship->Turn((IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) - (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)));
 		if (IsKeyPressed(KEY_E)) ship->Shoot()->body->listener = this;
 	}
 	
@@ -1057,7 +1057,6 @@ void ModuleGame::ResetRace()
 	cameraShake = 0.0f;
 	raceTime = 0.0f;
 	currentLapTime = 0.0f;
-	bestLap = 0.0f;
 
 	ship = new Ship(App, 3650, 4952, ship_texture, thruster_texture, shipType::PLAYER);
 	ship->body->listener = this;
