@@ -660,7 +660,7 @@ bool ModuleGame::Start()
 {
 	LOG("Loading Intro assets");
 	bool ret = true;
-
+	debug = false;
 	App->renderer->camera.target.x = App->renderer->camera.target.y = 0;
 	cameraBaseZoom = App->renderer->camera.zoom;
 
@@ -827,22 +827,29 @@ update_status ModuleGame::Update()
 	// AUDIO DEBUG:
 
 	App->audio->UpdateMusic();
-
-	if (IsKeyPressed(KEY_ONE))
+	if (IsKeyPressed(KEY_F1))
 	{
-		Circle* c = new Circle(App->physics, MousePos.x, MousePos.y, circle);
-		c->body->listener = this;
-		entities.push_back(c);
+		debug = !debug;
 	}
 
-	if (IsKeyPressed(KEY_TWO))
+	if (debug)
 	{
-		entities.push_back(new Box(App->physics, MousePos.x, MousePos.y, laserBeam));
-	}
+		if (IsKeyPressed(KEY_ONE))
+		{
+			Circle* c = new Circle(App->physics, MousePos.x, MousePos.y, circle);
+			c->body->listener = this;
+			entities.push_back(c);
+		}
 
-	if (IsKeyPressed(KEY_BACKSPACE))
-	{
-		DestroyAllEntities();
+		if (IsKeyPressed(KEY_TWO))
+		{
+			entities.push_back(new Box(App->physics, MousePos.x, MousePos.y, laserBeam));
+		}
+
+		if (IsKeyPressed(KEY_BACKSPACE))
+		{
+			DestroyAllEntities();
+		}
 	}
 
 	// Prepare for raycast ------------------------------------------------------

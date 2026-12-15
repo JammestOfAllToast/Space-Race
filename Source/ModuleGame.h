@@ -69,6 +69,7 @@ public:
 
 	vec2<int> ray;
 	bool ray_on;
+	bool debug;
 
 	// Sensor at the bottom of the screen
 	std::vector<PhysBody*> flags;
