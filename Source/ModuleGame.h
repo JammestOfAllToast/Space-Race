@@ -41,7 +41,7 @@ public:
 	Texture2D box;
 	Texture2D rick;
 
-	uint32 orb_fx, motor_fx, horn_fx;
+	uint32 thrust_fx, drift_fx, collide_fx, crash_fx, lap_fx, loss_fx, win_fx;
 
 	vec2<int> ray;
 	bool ray_on;

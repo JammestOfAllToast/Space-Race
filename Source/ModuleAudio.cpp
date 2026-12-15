@@ -70,6 +70,10 @@ bool ModuleAudio::PlayMusic(const char* path, float fade_time)
 	return ret;
 }
 
+void ModuleAudio::ResumeMusic() {
+	ResumeMusicStream(music);
+}
+
 // Load WAV
 unsigned int ModuleAudio::LoadFx(const char* path)// FINALLY FOUND THE ISSUE IT'S THIS DO NOT CHANGE THIS
 {

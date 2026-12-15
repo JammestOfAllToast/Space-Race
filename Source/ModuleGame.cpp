@@ -295,6 +295,7 @@ public:
 		body->GetPosition(x, y);
 		TraceLog(LOG_INFO, "rot:%f", rot.GetAngle());
 		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, texture));
+		App->audio->PlayFx(App->scene_intro->collide_fx);
 	}
 
 	void Drift(bool drifting) {
@@ -302,6 +303,7 @@ public:
 		thrusters[REAR_RIGHT]->drifting = drifting;
 		thrusters[FRONT_LEFT]->drifting = drifting;
 		thrusters[FRONT_RIGHT]->drifting = drifting;
+		App->audio->PlayFx(App->scene_intro->drift_fx);
 	}
 
 	void Update() override
@@ -369,9 +371,14 @@ bool ModuleGame::Start()
 
 	//bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
 
-	orb_fx = App->audio->LoadFx("Assets/Audio/orb.mp3");
-	motor_fx = App->audio->LoadFx("Assets/Audio/motor.mp3");
-	horn_fx = App->audio->LoadFx("Assets/Audio/horn.mp3");
+	 thrust_fx = App->audio->LoadFx("Assets/Audio/thrust.wav");
+	 drift_fx = App->audio->LoadFx("Assets/Audio/drift.mp3");
+	 collide_fx = App->audio->LoadFx("Assets/Audio/colission.wav");
+	 crash_fx = App->audio->LoadFx("Assets/Audio/crash.wav");
+	 lap_fx = App->audio->LoadFx("Assets/Audio/lap.wav");
+	 loss_fx = App->audio->LoadFx("Assets/Audio/loss.wav");
+	 win_fx = App->audio->LoadFx("Assets/Audio/win.wav");
+
 
 	//App->audio->PlayMusic("Assets/Audio/music.mp3", 0.0f); 
 	// Just not working idk why ask for help to grok or sum shit I ain't dealing with this, had to stumble around for almost an HOUR
@@ -384,7 +391,7 @@ bool ModuleGame::Start()
 	sensor = App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25);
 	sensor->listener = this;
 
-	
+	App->audio->PlayMusic("Assets/Audio/music.mp3");
 
 	return ret;
 }
@@ -423,11 +430,8 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 
-	/*
-	App->renderer->camera.x = ship->GetPosX();
-	App->renderer->camera.y = ship->GetPosY();
-	Sorry y'all but this doesn't work as intended. In fact it doesn't work at all.
-	*/
+	App->audio->ResumeMusic();
+
 
 
 	if (IsKeyDown(KEY_UP)) ship->Thrust();
@@ -440,16 +444,10 @@ update_status ModuleGame::Update()
 		ray.x = GetMouseX();
 		ray.y = GetMouseY();
 	}
+
 	// AUDIO DEBUG:
 
-	if (!App->audio->IsEnabled()) printf("Alan. We are so fucked. (Music isn't working)");
-
-	if (IsKeyPressed(KEY_C))
-		App->audio->PlayFx(motor_fx);
-	if (IsKeyPressed(KEY_V))
-		App->audio->PlayFx(orb_fx);
-	if (IsKeyPressed(KEY_B))
-		App->audio->PlayFx(horn_fx);
+	
 
 	if (IsKeyPressed(KEY_E)) ship->Shoot();
 
@@ -531,7 +529,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		return;
 
 
-	App->audio->PlayFx(orb_fx);
+	App->audio->PlayFx(collide_fx);
 }
 
 void ModuleGame::DestroyEntity(PhysicEntity* entity)
