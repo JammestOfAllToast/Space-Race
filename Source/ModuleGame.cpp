@@ -45,6 +45,18 @@ public:
 
 public:
 	PhysBody* body;
+
+	int GetPosX() 
+	{
+		b2Vec2 pos = body->body->GetPosition();
+		return METERS_TO_PIXELS(pos.x);
+	};
+	int GetPosY() 
+	{
+		b2Vec2 pos = body->body->GetPosition();
+		return METERS_TO_PIXELS(pos.y);
+	};
+	// Yes I did these because I'm lazy -Dr. D
 };
 
 class Circle : public PhysicEntity
@@ -281,6 +293,7 @@ public:
 		if (crashCooldown != -1) return;
 		thrusters[REAR_LEFT]->Thrust();
 		thrusters[REAR_RIGHT]->Thrust();
+		if (!App->audio->isFxPlaying(App->scene_intro->thrust_fx)) App->audio->PlayFx(App->scene_intro->thrust_fx);
 	}
 
 	void Reverse() {
@@ -301,6 +314,7 @@ public:
 		int x, y;
 		body->GetPosition(x, y);
 		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, texture));
+		App->audio->PlayFx(App->scene_intro->collide_fx);
 		return App->scene_intro->entities.back();
 	}
 
@@ -309,6 +323,8 @@ public:
 		thrusters[REAR_RIGHT]->drifting = drifting;
 		thrusters[FRONT_LEFT]->drifting = drifting;
 		thrusters[FRONT_RIGHT]->drifting = drifting;
+		if (drifting && !App->audio->isFxPlaying(App->scene_intro->drift_fx)) App->audio->PlayFx(App->scene_intro->drift_fx);
+		else if(!drifting) App->audio->StopFx(App->scene_intro->drift_fx);
 	}
 
 	void Crash(int _x, int _y) {
@@ -420,8 +436,7 @@ ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start
 	}
 }
 
-ModuleGame::~ModuleGame()
-{}
+ModuleGame::~ModuleGame(){}
 
 // Load assets
 bool ModuleGame::Start()
@@ -435,7 +450,20 @@ bool ModuleGame::Start()
 	box = LoadTexture("Assets/crate.png");
 	rick = LoadTexture("Assets/rick_head.png");
 
-	bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
+	//bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
+
+	 thrust_fx = App->audio->LoadFx("Assets/Audio/thrust.wav");
+	 drift_fx = App->audio->LoadFx("Assets/Audio/drift.wav");
+	 collide_fx = App->audio->LoadFx("Assets/Audio/collision.wav");
+	 crash_fx = App->audio->LoadFx("Assets/Audio/crash.wav");
+	 lap_fx = App->audio->LoadFx("Assets/Audio/lap.wav");
+	 loss_fx = App->audio->LoadFx("Assets/Audio/loss.wav");
+	 win_fx = App->audio->LoadFx("Assets/Audio/win.wav");
+
+
+	//App->audio->PlayMusic("Assets/Audio/music.mp3", 0.0f); 
+	// Just not working idk why ask for help to grok or sum shit I ain't dealing with this, had to stumble around for almost an HOUR
+	// Cuz of a goddamn misplaced "++".
 
 	ship = new Ship(App, 200, 200, box, box);
 	ship->body->listener = this;
@@ -498,6 +526,7 @@ update_status ModuleGame::Update()
 	bodies_to_destroy.clear();
 	if (ship->body != (PhysBody*) 0xDDDDDDDD) {
 		if (IsKeyDown(KEY_UP)) ship->Thrust();
+		else App->audio->StopFx(thrust_fx);
 		if (IsKeyDown(KEY_DOWN)) ship->Reverse();
 		ship->Drift(IsKeyDown(KEY_SPACE));
 		ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
@@ -512,7 +541,11 @@ update_status ModuleGame::Update()
 		ray.y = MousePos.y;
 	}
 
-	
+	// AUDIO DEBUG:
+
+	App->audio->UpdateMusic();
+
+	if (IsKeyPressed(KEY_E)) ship->Shoot();
 
 	if (IsKeyPressed(KEY_ONE))
 	{
@@ -636,7 +669,7 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		}
 	}
 
-	App->audio->PlayFx(bonus_fx);
+	App->audio->PlayFx(collide_fx);
 }
 
 void ModuleGame::AddToDestroy(PhysBody* body) {
