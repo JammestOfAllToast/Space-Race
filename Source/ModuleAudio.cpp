@@ -74,7 +74,7 @@ bool ModuleAudio::PlayMusic(const char* path, float fade_time)
 }
 
 void ModuleAudio::UpdateMusic() {
-	SetMusicVolume(music, musicVolume * 0.25f);
+	SetMusicVolume(music, musicVolume * 0.15f);
 	UpdateMusicStream(music);
 }
 
