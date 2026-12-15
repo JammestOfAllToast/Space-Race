@@ -23,7 +23,7 @@ bool ModuleRender::Init()
     camera.offset.x = SCREEN_WIDTH / 2;
     camera.offset.y = SCREEN_HEIGHT / 2;
     camera.rotation = 0;
-    camera.zoom = 2;    
+    camera.zoom = 0.65;    
 	return ret;
 }
 
