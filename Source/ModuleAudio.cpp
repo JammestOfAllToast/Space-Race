@@ -10,6 +10,7 @@ ModuleAudio::ModuleAudio(Application* app, bool start_enabled) : Module(app, sta
 {
 	fx_count = 0;
 	music = Music{ 0 };
+	musicVolume = 1.0f;
 }
 
 // Destructor
@@ -25,6 +26,8 @@ bool ModuleAudio::Init()
     LOG("Loading raylib audio system");
 
     InitAudioDevice();
+
+	PlayMusic("Assets/Audio/music.mp3");
 
 	return ret;
 }
@@ -70,8 +73,13 @@ bool ModuleAudio::PlayMusic(const char* path, float fade_time)
 	return ret;
 }
 
+void ModuleAudio::UpdateMusic() {
+	SetMusicVolume(music, musicVolume * 0.15f);
+	UpdateMusicStream(music);
+}
+
 // Load WAV
-unsigned int ModuleAudio::LoadFx(const char* path)
+unsigned int ModuleAudio::LoadFx(const char* path)// FINALLY FOUND THE ISSUE IT'S THIS DO NOT CHANGE THIS
 {
 	if(IsEnabled() == false)
 		return 0;
@@ -86,12 +94,16 @@ unsigned int ModuleAudio::LoadFx(const char* path)
 	}
 	else
 	{
-        fx[fx_count++] = sound;
-		ret = fx_count;
+        fx[fx_count] = sound;
+		ret = fx_count++; //HERE. The "++" Was being called before assigning the value so it was not playing the right sound or maybe even going off limits
 	}
 
 	return ret;
 }
+
+bool ModuleAudio::isFxPlaying(unsigned int id) { return IsSoundPlaying(fx[id]); }
+
+void ModuleAudio::StopFx(unsigned int id) { StopSound(fx[id]); }
 
 // Play WAV
 bool ModuleAudio::PlayFx(unsigned int id, int repeat)
