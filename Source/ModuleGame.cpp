@@ -4,6 +4,7 @@
 #include "ModuleGame.h"
 #include "ModuleAudio.h"
 #include "ModulePhysics.h"
+#include "TrackWalls.h"
 #include <cmath>
 
 #include <algorithm>
@@ -133,6 +134,8 @@ private:
 	b2WeldJoint* jointW;
 
 	bool drifting;
+	bool flip_x = false;
+	bool flip_y = false;
 
 public:
 	Thruster(Application* _app, int _x, int _y, Texture2D _texture, bool _turn, PhysBody* _parent)
@@ -140,6 +143,9 @@ public:
 		, texture(_texture)
 	{
 		App = _app;
+
+		body->type = PbodyType::SHIP;
+
 		if (_turn) {
 			b2RevoluteJointDef jointDef;
 			jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
@@ -212,14 +218,14 @@ public:
 
 		Color tint = WHITE;
 		
-		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+		Rectangle source = { 0.0f, 0.0f, flip_x ? -(float)texture.width : (float)texture.width, flip_y ? -(float)texture.height : (float)texture.height };
 		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
 		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
 		vel = body->body->GetLinearVelocity();
 		DrawLine(x, y, x-METERS_TO_PIXELS(vel.x), y-METERS_TO_PIXELS(vel.y), BLUE);
 		DrawLine(x, y, x+METERS_TO_PIXELS(sideFriction.x), y+METERS_TO_PIXELS(sideFriction.y), RED);
 		
-		//DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
+		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
 	}
 
 	friend Ship;
@@ -281,10 +287,14 @@ public:
 	{
 		App = _app;
 		body->type = PbodyType::SHIP;
-		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, true, body);
-		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, true, body);
-		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, false, body);
-		thrusters[3] = new Thruster(App, _x-40, _y-20, _ThrusterTexture, false, body);
+		thrusters[0] = new Thruster(App, _x + 27, _y + 21, _ThrusterTexture, true, body);
+		thrusters[1] = new Thruster(App, _x + 27, _y - 21, _ThrusterTexture, true, body);
+		thrusters[2] = new Thruster(App, _x - 36, _y + 24, _ThrusterTexture, false, body);
+		thrusters[3] = new Thruster(App, _x - 36, _y - 24, _ThrusterTexture, false, body);
+		thrusters[0]->flip_x = true;
+		thrusters[0]->flip_y = true;
+		thrusters[1]->flip_x = true;
+		thrusters[2]->flip_y = true;
 		body->ship = this;
 	}
 	int currentFlag = 0;
@@ -313,7 +323,7 @@ public:
 	PhysicEntity* Shoot() {
 		int x, y;
 		body->GetPosition(x, y);
-		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, texture));
+		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, App->scene_intro->box));
 		App->audio->PlayFx(App->scene_intro->collide_fx);
 		return App->scene_intro->entities.back();
 	}
@@ -335,6 +345,23 @@ public:
 		body->body->ApplyLinearImpulseToCenter(7*body->body->GetLinearVelocity().Length()*direction, true);
 		
 		crashCooldown = crashFullTime;
+	}
+
+	void HitWall(PhysBody* wall) {
+		b2ChainShape* chain = (b2ChainShape*)wall->body->GetFixtureList()->GetShape();
+		b2Vec2 pos = body->body->GetPosition();
+		b2Vec2 closest = chain->m_vertices[0];
+		for (int i = 0; i < chain->m_count - 1; i++) {
+			b2Vec2 start = chain->m_vertices[i];
+			b2Vec2 edge = chain->m_vertices[i + 1] - start;
+			float t = b2Clamp(b2Dot(pos - start, edge) / edge.LengthSquared(), 0.0f, 1.0f);
+			b2Vec2 point = start + t * edge;
+			if (b2DistanceSquared(pos, point) < b2DistanceSquared(pos, closest)) closest = point;
+		}
+		b2Vec2 direction = pos - closest;
+		direction.Normalize();
+		float impact = -b2Dot(body->body->GetLinearVelocity(), direction);
+		if (impact > 0) body->body->ApplyLinearImpulseToCenter(wallBounce * impact * direction, true);
 	}
 
 	void Update() override
@@ -380,6 +407,7 @@ private:
 	Thruster* thrusters[4];
 	float crashCooldown = -1;
 	float crashFullTime = 2;
+	float wallBounce = 3.5f;
 
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_ASTEROID;
@@ -449,6 +477,10 @@ bool ModuleGame::Start()
 	circle = LoadTexture("Assets/wheel.png");
 	box = LoadTexture("Assets/crate.png");
 	rick = LoadTexture("Assets/rick_head.png");
+	ship_texture = LoadTexture("Assets/ship.png");
+	thruster_texture = LoadTexture("Assets/thruster.png");
+	background = LoadTexture("Assets/background.png");
+	track = LoadTexture("Assets/track.png");
 
 	//bonus_fx = App->audio->LoadFx("Assets/bonus.wav");
 
@@ -465,23 +497,34 @@ bool ModuleGame::Start()
 	// Just not working idk why ask for help to grok or sum shit I ain't dealing with this, had to stumble around for almost an HOUR
 	// Cuz of a goddamn misplaced "++".
 
-	ship = new Ship(App, 200, 200, box, box);
+	ship = new Ship(App, 3650, 4952, ship_texture, thruster_texture);
 	ship->body->listener = this;
 	entities.push_back(ship);
 
 	entities.push_back(new Asteroid(App, 800, 150, rick));
 
 	// Sensor at the bottom of the screen
-	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25));
-	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 500, SCREEN_WIDTH / 2, 25));
-	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 1000, SCREEN_WIDTH / 2, 25));
-	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 1500, SCREEN_WIDTH / 2, 25));
-	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 2000, SCREEN_WIDTH / 2, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(7060, 2960, 170, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(5440, 612, 25, 170));
+	flags.push_back(App->physics->CreateRectangleSensor(4688, 1480, 170, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(3890, 1600, 170, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(1880, 1320, 25, 170));
+	flags.push_back(App->physics->CreateRectangleSensor(600, 1360, 170, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(718, 4160, 170, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(3480, 4956, 25, 170));
 	for (uint i = 0; i < flags.size(); i++)
 	{
 		flags.at(i)->listener = this;
 		flags.at(i)->type = PbodyType::FLAG;
 		flags.at(i)->id = i;
+	}
+
+	for (const std::vector<int>& points : track_walls)
+	{
+		PhysBody* wall = App->physics->CreateChain(0, 0, points.data(), (int)points.size());
+		wall->listener = this;
+		wall->type = PbodyType::WALL;
+		walls.push_back(wall);
 	}
 
 	return ret;
@@ -500,9 +543,17 @@ bool ModuleGame::CleanUp()
 		flags.at(i) = NULL;
 	}
 
+	for (PhysBody* wall : walls) App->physics->DestroyBody(wall);
+	walls.clear();
+
 	UnloadTexture(circle);
 	UnloadTexture(box);
 	UnloadTexture(rick);
+
+	UnloadTexture(ship_texture);
+	UnloadTexture(thruster_texture);
+	UnloadTexture(background);
+	UnloadTexture(track);
 
 	return true;
 }
@@ -573,6 +624,11 @@ update_status ModuleGame::Update()
 
 	// All draw functions ------------------------------------------------------
 
+	Camera2D& cam = App->renderer->camera;
+	Rectangle bg_view = { cam.target.x - cam.offset.x / cam.zoom, cam.target.y - cam.offset.y / cam.zoom, SCREEN_WIDTH / cam.zoom, SCREEN_HEIGHT / cam.zoom };
+	DrawTexturePro(background, bg_view, bg_view, { 0.0f, 0.0f }, 0.0f, WHITE);
+	DrawTextureEx(track, { 0.0f, 0.0f }, 0.0f, 2.0f, WHITE);
+
 	for (PhysicEntity* entity : entities)
 	{
 		entity->Update();
@@ -640,6 +696,30 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		return;
 	}
 	
+	/*for (uint i = 0; i < flags.size(); i++)
+	{
+		if (bodyA == flags.at(i))
+		{
+			// Never destroy bodies inside a collision callback: the world is locked
+			// Keep them in a list and destroy them in Update()
+			AddToDestroy(bodyB);
+			return;
+		}
+
+		if (bodyB == flags.at(i))
+			return;
+	}*/
+	
+	if (bodyA->type == PbodyType::WALL)
+	{
+		if (bodyB->type == PbodyType::PROJECTILE) AddToDestroy(bodyB);
+		if (bodyB->type == PbodyType::SHIP) ship->HitWall(bodyA);
+		if (!App->audio->isFxPlaying(collide_fx)) App->audio->PlayFx(collide_fx);
+		return;
+	}
+	if (bodyB->type == PbodyType::WALL) return;
+
+
 	if (bodyB->type == PbodyType::ASTEROID) {
 		if (bodyA->type == PbodyType::PROJECTILE) {
 			//ADD EXPLOSION SOUND HERE

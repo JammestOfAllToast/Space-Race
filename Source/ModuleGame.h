@@ -43,6 +43,11 @@ public:
 	Texture2D box;
 	Texture2D rick;
 
+	Texture2D ship_texture;
+	Texture2D thruster_texture;
+	Texture2D background;
+	Texture2D track;
+
 	uint32 thrust_fx, drift_fx, collide_fx, crash_fx, lap_fx, loss_fx, win_fx;
 
 	vec2<int> ray;
@@ -50,5 +55,7 @@ public:
 
 	// Sensor at the bottom of the screen
 	std::vector<PhysBody*> flags;
+	std::vector<PhysBody*> walls;
 	std::vector<PhysBody*> bodies_to_destroy;
+
 };
