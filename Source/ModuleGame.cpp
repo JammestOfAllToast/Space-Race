@@ -545,8 +545,6 @@ update_status ModuleGame::Update()
 
 	App->audio->UpdateMusic();
 
-	if (IsKeyPressed(KEY_E)) ship->Shoot();
-
 	if (IsKeyPressed(KEY_ONE))
 	{
 		Circle* c = new Circle(App->physics, MousePos.x, MousePos.y, circle);
@@ -641,20 +639,6 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		}
 		return;
 	}
-	
-	/*for (uint i = 0; i < flags.size(); i++)
-	{
-		if (bodyA == flags.at(i))
-		{
-			// Never destroy bodies inside a collision callback: the world is locked
-			// Keep them in a list and destroy them in Update()
-			AddToDestroy(bodyB);
-			return;
-		}
-
-		if (bodyB == flags.at(i))
-			return;
-	}*/
 	
 	if (bodyB->type == PbodyType::ASTEROID) {
 		if (bodyA->type == PbodyType::PROJECTILE) {
