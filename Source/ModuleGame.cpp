@@ -28,6 +28,35 @@ enum PhysicCategory
 	CATEGORY_GHOST = 1 << 5
 };
 
+struct SkidMark
+{
+	Vector2 a;
+	Vector2 b;
+	float life;
+	float strength;
+};
+
+static std::vector<SkidMark> skidMarks;
+static const float SKID_LIFE = 4.0f;
+static const float SKID_MIN_SLIP = 2.2f;
+static const size_t SKID_MAX_MARKS = 2400;
+
+static float cameraShake = 0.0f;
+static float cameraBaseZoom = 0.65f;
+
+static void UpdateSkidMarks()
+{
+	for (SkidMark& mark : skidMarks) mark.life -= PHYSICS_DT;
+	skidMarks.erase(std::remove_if(skidMarks.begin(), skidMarks.end(), [](const SkidMark& m) { return m.life <= 0.0f; }), skidMarks.end());
+
+	for (const SkidMark& mark : skidMarks)
+	{
+		float fade = mark.life / SKID_LIFE;
+		unsigned char alpha = (unsigned char)(190.0f * mark.strength * fade);
+		DrawLineEx(mark.a, mark.b, 9.0f, Color{ 15, 15, 15, alpha });
+	}
+}
+
 class PhysicEntity
 {
 protected:
@@ -138,6 +167,14 @@ private:
 	bool flip_x = false;
 	bool flip_y = false;
 
+	bool assist = false;
+	float gripOverride = 1.0f;
+	float driftBlend = 0.0f;
+	float dragScale = 1.0f;
+	float driftRetention = 0.6f;
+	bool hasLastSkid = false;
+	Vector2 lastSkid = { 0.0f, 0.0f };
+
 public:
 	Thruster(Application* _app, int _x, int _y, Texture2D _texture, bool _turn, PhysBody* _parent)
 		: PhysicEntity(_app->physics->CreateRectangleFilter(_x, _y, 15, 10, CATEGORY_THRUSTER, Mask(), 0))
@@ -168,11 +205,24 @@ public:
 		body->body->ApplyForceToCenter({ thrustForce * rot.c, thrustForce * rot.s }, true);
 		int x, y;
 		body->GetPosition(x, y);
-		DrawLine(x, y, x + METERS_TO_PIXELS(thrustForce * rot.c), y + METERS_TO_PIXELS(thrustForce * rot.s), GREEN);
 	}
 
 	void Reverse() {
 		body->body->ApplyForceToCenter({- thrustForce * rot.c /2,- thrustForce * rot.s /2}, true);
+	}
+
+	void EmitSkid(const b2Vec2& vel) {
+		float lateral = fabsf(vel.x * rot.s - vel.y * rot.c);
+		if (lateral > SKID_MIN_SLIP && vel.Length() > 3.0f && skidMarks.size() < SKID_MAX_MARKS) {
+			b2Vec2 pos = body->body->GetPosition();
+			Vector2 current = { pos.x * PIXELS_PER_METER, pos.y * PIXELS_PER_METER };
+			if (hasLastSkid) skidMarks.push_back({ lastSkid, current, SKID_LIFE, b2Clamp((lateral - SKID_MIN_SLIP) / 4.0f, 0.25f, 1.0f) });
+			lastSkid = current;
+			hasLastSkid = true;
+		}
+		else {
+			hasLastSkid = false;
+		}
 	}
 
 	void Update() {
@@ -195,13 +245,22 @@ public:
 		if (drifting) {
 			grip = canTurn ? 0.85f : 0.22f;
 		}
+		if (assist) grip = gripOverride;
 
 		b2Vec2 sideFriction = -10.0f * grip * (vel.x * rot.s - vel.y * rot.c) * b2Vec2(rot.s, -rot.c);
 
 		if (vel.Length() != 0) {
-			body->body->ApplyForceToCenter(-1.2f * vel, true);
+			body->body->ApplyForceToCenter(-1.2f * dragScale * vel, true);
 			body->body->ApplyForceToCenter(sideFriction, true);
+			if (assist && driftBlend > 0.0f) {
+				b2Vec2 direction = vel;
+				direction.Normalize();
+				float loss = -b2Dot(sideFriction, direction);
+				if (loss > 0.0f) body->body->ApplyForceToCenter(driftRetention * driftBlend * loss * direction, true);
+			}
 		}
+
+		if (!canTurn) EmitSkid(vel);
 
 		Color tint = WHITE;
 
@@ -303,6 +362,10 @@ public:
 	}
 
 	void Turn(float axis) {
+		if (type == shipType::PLAYER) {
+			steerInput = axis;
+			return;
+		}
 		thrusters[FRONT_LEFT]->turnTarget = PI * 0.25f * axis;
 		thrusters[FRONT_LEFT]->parentRot = rot;
 		thrusters[FRONT_RIGHT]->turnTarget = PI * 0.25f * axis;
@@ -318,6 +381,7 @@ public:
 	}
 
 	void Drift(bool drifting) {
+		driftInput = drifting;
 		thrusters[REAR_LEFT]->drifting = drifting;
 		thrusters[REAR_RIGHT]->drifting = drifting;
 		thrusters[FRONT_LEFT]->drifting = drifting;
@@ -376,6 +440,8 @@ public:
 		body->GetPosition(x, y);
 		rot.Set(body->GetRotation());
 		
+		if (type == shipType::PLAYER) UpdateDriftAssist();
+
 		for (int i = 0; i < 4; i++) thrusters[i]->Update();
 
 		Color tint = WHITE;
@@ -384,6 +450,51 @@ public:
 		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
 		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
 		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
+	}
+
+	void UpdateDriftAssist() {
+		b2Vec2 vel = body->body->GetLinearVelocity();
+		float speed = vel.Length();
+		b2Vec2 forward(rot.c, rot.s);
+		float forwardSpeed = b2Dot(forward, vel);
+
+		float slip = 0.0f;
+		if (speed > 1.5f && forwardSpeed > 0.0f) slip = atan2f(b2Cross(forward, vel), forwardSpeed);
+		slipAngle = slip;
+
+		float engage = b2Clamp((speed - driftMinSpeed) / 3.0f, 0.0f, 1.0f);
+		float driftTarget = (driftInput && forwardSpeed > 0.0f) ? engage : 0.0f;
+		float blendRate = (driftTarget > driftBlend ? driftRiseRate : driftFallRate) * PHYSICS_DT;
+		driftBlend += b2Clamp(driftTarget - driftBlend, -blendRate, blendRate);
+
+		float steerRate = (steerInput == 0.0f ? 9.0f - 5.0f * driftBlend : (steerInput * steerSmooth < 0.0f ? 16.0f - 7.0f * driftBlend : 6.5f - 3.5f * driftBlend)) * PHYSICS_DT;
+		steerSmooth += b2Clamp(steerInput - steerSmooth, -steerRate, steerRate);
+
+		float speedFraction = b2Clamp(speed / 15.0f, 0.0f, 1.0f);
+		float maxSteer = PI * 0.25f * (1.0f - 0.35f * speedFraction);
+		maxSteer += (PI * 0.25f - maxSteer) * driftBlend;
+
+		float gripSteer = steerSmooth * maxSteer;
+		float targetSlip = -steerSmooth * maxDriftSlip;
+		float slipRate = b2Clamp((slip - previousSlip) / PHYSICS_DT, -8.0f, 8.0f);
+		previousSlip = slip;
+		float driftSteer = slip + driftSteerGain * (slip - targetSlip) + driftSteerDamping * slipRate;
+		float steer = b2Clamp(gripSteer + (driftSteer - gripSteer) * driftBlend, -PI * 0.25f, PI * 0.25f);
+
+		float recovery = b2Clamp((fabsf(slip) - maxDriftSlip * 1.2f) / 0.4f, 0.0f, 1.0f);
+		float frontGrip = 1.0f + (driftFrontGrip - 1.0f) * driftBlend;
+		float rearGrip = 1.0f + (driftRearGrip - 1.0f) * driftBlend;
+		rearGrip += (1.0f - rearGrip) * recovery;
+
+		thrusters[FRONT_LEFT]->turnTarget = steer;
+		thrusters[FRONT_RIGHT]->turnTarget = steer;
+		for (int i = 0; i < 4; i++) {
+			thrusters[i]->assist = true;
+			thrusters[i]->driftBlend = driftBlend;
+			thrusters[i]->dragScale = 1.0f - driftDragCut * driftBlend * b2Clamp(fabsf(slip) / 0.25f, 0.0f, 1.0f);
+			thrusters[i]->gripOverride = (i == REAR_LEFT || i == REAR_RIGHT) ? rearGrip : frontGrip;
+		}
+		body->body->SetAngularDamping(2.5f + driftYawDamping * driftBlend);
 	}
 
 	void UpdateAI() {
@@ -472,6 +583,23 @@ private:
 	float crashFullTime = 2;
 	float wallBounce = 3.5f;
 
+	float steerInput = 0.0f;
+	float steerSmooth = 0.0f;
+	bool driftInput = false;
+	float driftBlend = 0.0f;
+	float slipAngle = 0.0f;
+	float driftFrontGrip = 0.535f;
+	float driftRearGrip = 0.125f;
+	float maxDriftSlip = 0.64f;
+	float driftSteerGain = 0.9f;
+	float driftSteerDamping = 0.1f;
+	float previousSlip = 0.0f;
+	float driftMinSpeed = 3.0f;
+	float driftRiseRate = 5.0f;
+	float driftFallRate = 3.5f;
+	float driftDragCut = 0.1f;
+	float driftYawDamping = 1.5f;
+
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_ASTEROID;
 	}
@@ -482,11 +610,12 @@ class Asteroid : public PhysicEntity
 {
 public:
 	Application* App;
-	Asteroid(Application* _app, int _x, int _y, Texture2D _texture)
-		: PhysicEntity(_app->physics->CreateCircleFilter(_x, _y, 50, CATEGORY_ASTEROID, Mask(), 0, 1000))
+	Asteroid(Application* _app, int _x, int _y, Texture2D _texture, int radius = 30)
+		: PhysicEntity(_app->physics->CreateCircleFilter(_x, _y, radius, CATEGORY_ASTEROID, Mask(), 0, 1000))
 		, texture(_texture)
+		, drawSize((float)radius * 3.0f * 1.45f)
 	{
-		App = _app;	
+		App = _app;
 		body->type = PbodyType::ASTEROID;
 		body->body->SetType(b2_staticBody);
 	}
@@ -499,23 +628,20 @@ public:
 		Color tint = WHITE;
 
 		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
-		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
-		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
+		Rectangle dest = { (float)x, (float)y, drawSize, drawSize };
+		Vector2 origin = { drawSize / 2.0f, drawSize / 2.0f };
 		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
 	}
 
 private:
 
 	Texture2D texture;
+	float drawSize;
 
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_PROJECTILE;
 	}
 };
-
-
-
-
 
 ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start_enabled)
 {
@@ -536,6 +662,7 @@ bool ModuleGame::Start()
 	bool ret = true;
 
 	App->renderer->camera.target.x = App->renderer->camera.target.y = 0;
+	cameraBaseZoom = App->renderer->camera.zoom;
 
 	circle = LoadTexture("Assets/wheel.png");
 	laserBeam = LoadTexture("Assets/laser_beam.png");
@@ -572,7 +699,16 @@ bool ModuleGame::Start()
 	ai2->body->listener = this;
 	entities.push_back(ai2);
 
-	entities.push_back(new Asteroid(App, 800, 150, meteor));
+	std::vector<vec2i> asteroidPositions = {
+			{ 560, 2190 },
+			{ 600, 3140 },
+			{ 640, 3700 },
+			{ 3860, 2560 }
+	};
+	for (const vec2i& pos : asteroidPositions)
+	{
+		entities.push_back(new Asteroid(App, pos.x, pos.y, meteor));
+	}
 
 	// Sensor at the bottom of the screen
 	flags.push_back(App->physics->CreateRectangleSensor(7060, 2960, 170, 25));
@@ -688,13 +824,6 @@ update_status ModuleGame::Update()
 		ship->SetNoCollision(noCollision);
 	}
 
-	if (IsKeyPressed(KEY_SPACE))
-	{
-		ray_on = !ray_on;
-		ray.x = MousePos.x;
-		ray.y = MousePos.y;
-	}
-
 	// AUDIO DEBUG:
 
 	App->audio->UpdateMusic();
@@ -731,6 +860,7 @@ update_status ModuleGame::Update()
 	Rectangle bg_view = { cam.target.x - cam.offset.x / cam.zoom, cam.target.y - cam.offset.y / cam.zoom, SCREEN_WIDTH / cam.zoom, SCREEN_HEIGHT / cam.zoom };
 	DrawTexturePro(background, bg_view, bg_view, { 0.0f, 0.0f }, 0.0f, WHITE);
 	DrawTextureEx(track, { 0.0f, 0.0f }, 0.0f, 2.0f, WHITE);
+	UpdateSkidMarks();
 
 	for (PhysicEntity* entity : entities)
 	{
@@ -769,8 +899,18 @@ update_status ModuleGame::Update()
 		int bodX = 0;
 		int bodY = 0;
 		ship->body->GetPosition(bodX, bodY);
-		App->renderer->camera.target.x = bodX;
-		App->renderer->camera.target.y = bodY;
+
+		float shipSpeed = ship->body->body->GetLinearVelocity().Length();
+		float targetZoom = cameraBaseZoom * (1.0f - 0.16f * b2Clamp(shipSpeed / 15.0f, 0.0f, 1.0f));
+		cam.zoom += (targetZoom - cam.zoom) * 0.05f;
+
+		cameraShake = b2Max(0.0f, cameraShake - 2.2f * PHYSICS_DT);
+		float shakeAmount = cameraShake * cameraShake * 22.0f;
+		float shakeX = (float)GetRandomValue(-100, 100) / 100.0f * shakeAmount;
+		float shakeY = (float)GetRandomValue(-100, 100) / 100.0f * shakeAmount;
+
+		App->renderer->camera.target.x = bodX + shakeX;
+		App->renderer->camera.target.y = bodY + shakeY;
 	}
 
 	EndMode2D();
@@ -847,7 +987,12 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 	if (bodyA->type == PbodyType::WALL)
 	{
 		if (bodyB->type == PbodyType::PROJECTILE) AddToDestroy(bodyB);
-		if (bodyB->type == PbodyType::SHIP) bodyB->ship->HitWall(bodyA);
+		if (bodyB->type == PbodyType::SHIP)
+		{
+			bodyB->ship->HitWall(bodyA);
+			if (bodyB->ship->type == shipType::PLAYER)
+				cameraShake = b2Min(1.0f, cameraShake + 0.2f + 0.5f * b2Clamp(bodyB->body->GetLinearVelocity().Length() / 15.0f, 0.0f, 1.0f));
+		}
 		if (!App->audio->isFxPlaying(collide_fx)) App->audio->PlayFx(collide_fx);
 		return;
 	}
@@ -864,6 +1009,12 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 			int x, y;
 			bodyB->GetPosition(x, y);
 			bodyA->ship->Crash(x, y);
+			if (bodyA->ship->type == shipType::PLAYER)
+			{
+				cameraShake = 1.0f;
+				App->audio->PlayFx(crash_fx);
+			}
+			return;
 		}
 	}
 
@@ -893,6 +1044,7 @@ void ModuleGame::DestroyAllEntities()
 	}
 	ship = NULL;
 	entities.clear();
+	skidMarks.clear();
 
 	bodies_to_destroy.clear();
 }
@@ -902,6 +1054,7 @@ void ModuleGame::ResetRace()
 	DestroyAllEntities();
 
 	gameState = GameState::RACING;
+	cameraShake = 0.0f;
 	raceTime = 0.0f;
 	currentLapTime = 0.0f;
 	bestLap = 0.0f;
@@ -919,5 +1072,14 @@ void ModuleGame::ResetRace()
 	ai2->body->listener = this;
 	entities.push_back(ai2);
 
-	entities.push_back(new Asteroid(App, 800, 150, meteor));
+	std::vector<vec2i> asteroidPositions = {
+			{ 560, 2190 },
+			{ 600, 3140 },
+			{ 640, 3700 },
+			{ 3860, 2560 }
+	};
+	for (const vec2i& pos : asteroidPositions)
+	{
+		entities.push_back(new Asteroid(App, pos.x, pos.y, meteor));
+	}
 }
