@@ -24,7 +24,11 @@ public:
 	// Play a previously loaded sound
 	bool PlayFx(unsigned int fx, int repeat = 0);
 	
+	void StopFx(unsigned int id);
+
 	void UpdateMusic();
+
+	bool isFxPlaying(unsigned int id);
 
 	float musicVolume;
 private:

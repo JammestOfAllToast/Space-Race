@@ -101,6 +101,10 @@ unsigned int ModuleAudio::LoadFx(const char* path)// FINALLY FOUND THE ISSUE IT'
 	return ret;
 }
 
+bool ModuleAudio::isFxPlaying(unsigned int id) { return IsSoundPlaying(fx[id]); }
+
+void ModuleAudio::StopFx(unsigned int id) { StopSound(fx[id]); }
+
 // Play WAV
 bool ModuleAudio::PlayFx(unsigned int id, int repeat)
 {

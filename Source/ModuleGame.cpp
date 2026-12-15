@@ -280,6 +280,7 @@ public:
 	void Thrust() {
 		thrusters[REAR_LEFT]->Thrust();
 		thrusters[REAR_RIGHT]->Thrust();
+		if (!App->audio->isFxPlaying(App->scene_intro->thrust_fx)) App->audio->PlayFx(App->scene_intro->thrust_fx);
 	}
 
 	void Turn(int axis) {
@@ -303,7 +304,7 @@ public:
 		thrusters[REAR_RIGHT]->drifting = drifting;
 		thrusters[FRONT_LEFT]->drifting = drifting;
 		thrusters[FRONT_RIGHT]->drifting = drifting;
-		if (drifting) App->audio->PlayFx(App->scene_intro->drift_fx);
+		if (drifting && !App->audio->isFxPlaying(App->scene_intro->drift_fx)) App->audio->PlayFx(App->scene_intro->drift_fx);
 	}
 
 	void Update() override
@@ -432,6 +433,7 @@ update_status ModuleGame::Update()
 
 
 	if (IsKeyDown(KEY_UP)) ship->Thrust();
+	else App->audio->StopFx(thrust_fx);
 	ship->Drift(IsKeyDown(KEY_SPACE));
 	ship->Turn(IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT));
 
