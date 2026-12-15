@@ -4,6 +4,7 @@
 #include "ModuleGame.h"
 #include "ModuleAudio.h"
 #include "ModulePhysics.h"
+#include "TrackWalls.h"
 #include <cmath>
 
 #include <algorithm>
@@ -142,6 +143,9 @@ public:
 		, texture(_texture)
 	{
 		App = _app;
+
+		body->type = PbodyType::SHIP;
+
 		if (_turn) {
 			b2RevoluteJointDef jointDef;
 			jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
@@ -214,7 +218,7 @@ public:
 
 		Color tint = WHITE;
 		
-		Rectangle source = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+		Rectangle source = { 0.0f, 0.0f, flip_x ? -(float)texture.width : (float)texture.width, flip_y ? -(float)texture.height : (float)texture.height };
 		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
 		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
 		vel = body->body->GetLinearVelocity();
@@ -283,10 +287,10 @@ public:
 	{
 		App = _app;
 		body->type = PbodyType::SHIP;
-		thrusters[0] = new Thruster(App, _x+40, _y+20, _ThrusterTexture, true, body);
-		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, true, body);
-		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, false, body);
-		thrusters[3] = new Thruster(App, _x-40, _y-20, _ThrusterTexture, false, body);
+		thrusters[0] = new Thruster(App, _x + 27, _y + 21, _ThrusterTexture, true, body);
+		thrusters[1] = new Thruster(App, _x + 27, _y - 21, _ThrusterTexture, true, body);
+		thrusters[2] = new Thruster(App, _x - 36, _y + 24, _ThrusterTexture, false, body);
+		thrusters[3] = new Thruster(App, _x - 36, _y - 24, _ThrusterTexture, false, body);
 		thrusters[0]->flip_x = true;
 		thrusters[0]->flip_y = true;
 		thrusters[1]->flip_x = true;
@@ -343,6 +347,23 @@ public:
 		crashCooldown = crashFullTime;
 	}
 
+	void HitWall(PhysBody* wall) {
+		b2ChainShape* chain = (b2ChainShape*)wall->body->GetFixtureList()->GetShape();
+		b2Vec2 pos = body->body->GetPosition();
+		b2Vec2 closest = chain->m_vertices[0];
+		for (int i = 0; i < chain->m_count - 1; i++) {
+			b2Vec2 start = chain->m_vertices[i];
+			b2Vec2 edge = chain->m_vertices[i + 1] - start;
+			float t = b2Clamp(b2Dot(pos - start, edge) / edge.LengthSquared(), 0.0f, 1.0f);
+			b2Vec2 point = start + t * edge;
+			if (b2DistanceSquared(pos, point) < b2DistanceSquared(pos, closest)) closest = point;
+		}
+		b2Vec2 direction = pos - closest;
+		direction.Normalize();
+		float impact = -b2Dot(body->body->GetLinearVelocity(), direction);
+		if (impact > 0) body->body->ApplyLinearImpulseToCenter(wallBounce * impact * direction, true);
+	}
+
 	void Update() override
 	{
 		if (crashCooldown > 0 && crashCooldown != -1) {
@@ -386,6 +407,7 @@ private:
 	Thruster* thrusters[4];
 	float crashCooldown = -1;
 	float crashFullTime = 2;
+	float wallBounce = 3.5f;
 
 	static uint16 Mask() {
 		return CATEGORY_DEFAULT | CATEGORY_SHIP | CATEGORY_GHOST | CATEGORY_ASTEROID;
@@ -497,6 +519,14 @@ bool ModuleGame::Start()
 		flags.at(i)->id = i;
 	}
 
+	for (const std::vector<int>& points : track_walls)
+	{
+		PhysBody* wall = App->physics->CreateChain(0, 0, points.data(), (int)points.size());
+		wall->listener = this;
+		wall->type = PbodyType::WALL;
+		walls.push_back(wall);
+	}
+
 	return ret;
 }
 
@@ -512,6 +542,9 @@ bool ModuleGame::CleanUp()
 		App->physics->DestroyBody(flags.at(i));
 		flags.at(i) = NULL;
 	}
+
+	for (PhysBody* wall : walls) App->physics->DestroyBody(wall);
+	walls.clear();
 
 	UnloadTexture(circle);
 	UnloadTexture(box);
@@ -679,6 +712,16 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 			return;
 	}*/
 	
+	if (bodyA->type == PbodyType::WALL)
+	{
+		if (bodyB->type == PbodyType::PROJECTILE) AddToDestroy(bodyB);
+		if (bodyB->type == PbodyType::SHIP) ship->HitWall(bodyA);
+		if (!App->audio->isFxPlaying(collide_fx)) App->audio->PlayFx(collide_fx);
+		return;
+	}
+	if (bodyB->type == PbodyType::WALL) return;
+
+
 	if (bodyB->type == PbodyType::ASTEROID) {
 		if (bodyA->type == PbodyType::PROJECTILE) {
 			//ADD EXPLOSION SOUND HERE

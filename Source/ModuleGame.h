@@ -55,5 +55,7 @@ public:
 
 	// Sensor at the bottom of the screen
 	std::vector<PhysBody*> flags;
+	std::vector<PhysBody*> walls;
 	std::vector<PhysBody*> bodies_to_destroy;
+
 };
