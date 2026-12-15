@@ -759,6 +759,7 @@ bool ModuleGame::Start()
 }
 
 // Unload assets
+// Unload assets
 bool ModuleGame::CleanUp()
 {
 	LOG("Unloading Intro scene");
@@ -770,6 +771,7 @@ bool ModuleGame::CleanUp()
 		App->physics->DestroyBody(flags.at(i));
 		flags.at(i) = NULL;
 	}
+	flags.clear();
 
 	for (PhysBody* wall : walls) App->physics->DestroyBody(wall);
 	walls.clear();
@@ -780,6 +782,10 @@ bool ModuleGame::CleanUp()
 
 	UnloadTexture(ship_texture);
 	UnloadTexture(thruster_texture);
+	UnloadTexture(ship_texture_ai1);
+	UnloadTexture(thruster_texture_ai1);
+	UnloadTexture(ship_texture_ai2);
+	UnloadTexture(thruster_texture_ai2);
 	UnloadTexture(background);
 	UnloadTexture(track);
 
