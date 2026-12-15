@@ -273,8 +273,10 @@ public:
 		thrusters[1] = new Thruster(App, _x+40, _y-20, _ThrusterTexture, true, body);
 		thrusters[2] = new Thruster(App, _x-40, _y+20, _ThrusterTexture, false, body);
 		thrusters[3] = new Thruster(App, _x-40, _y-20, _ThrusterTexture, false, body);
+		body->ship = this;
 	}
-
+	int currentFlag = 0;
+	int laps = 0;
 	void Thrust() {
 		if (crashCooldown != -1) return;
 		thrusters[REAR_LEFT]->Thrust();
@@ -412,7 +414,10 @@ ModuleGame::ModuleGame(Application* app, bool start_enabled) : Module(app, start
 {
 	ray_on = false;
 	ray.x = ray.y = 0;
-	sensor = NULL;
+	for (int i = 0; i < flags.size(); i++)
+	{
+		flags.at(i) = NULL;
+	}
 }
 
 ModuleGame::~ModuleGame()
@@ -439,11 +444,17 @@ bool ModuleGame::Start()
 	entities.push_back(new Asteroid(App, 800, 150, rick));
 
 	// Sensor at the bottom of the screen
-	sensor = App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25);
-	sensor->listener = this;
-	
-
-
+	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 500, SCREEN_WIDTH / 2, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 1000, SCREEN_WIDTH / 2, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 1500, SCREEN_WIDTH / 2, 25));
+	flags.push_back(App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT + 2000, SCREEN_WIDTH / 2, 25));
+	for (uint i = 0; i < flags.size(); i++)
+	{
+		flags.at(i)->listener = this;
+		flags.at(i)->type = PbodyType::FLAG;
+		flags.at(i)->id = i;
+	}
 
 	return ret;
 }
@@ -455,8 +466,11 @@ bool ModuleGame::CleanUp()
 
 	DestroyAllEntities();
 
-	App->physics->DestroyBody(sensor);
-	sensor = NULL;
+	for (uint i = 0; i < flags.size(); i++)
+	{
+		App->physics->DestroyBody(flags.at(i));
+		flags.at(i) = NULL;
+	}
 
 	UnloadTexture(circle);
 	UnloadTexture(box);
@@ -574,16 +588,40 @@ update_status ModuleGame::Update()
 
 void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 {
-	if (bodyA == sensor)
+	if (bodyA->type == PbodyType::SHIP && bodyB->type == PbodyType::FLAG)
 	{
-		// Never destroy bodies inside a collision callback: the world is locked
-		// Keep them in a list and destroy them in Update()
-		AddToDestroy(bodyB);
+		if (bodyB->id == bodyA->ship->currentFlag)
+		{
+			bodyA->ship->currentFlag++;
+			LOG("A flag was updated");
+		}
+		if (flags.size() == bodyA->ship->currentFlag)
+		{
+			bodyA->ship->currentFlag = 0;
+			bodyA->ship->laps++;
+			LOG("A lap was updated");
+			if (bodyA->ship->laps == 3)
+			{
+				LOG("Some mfer won");
+				AddToDestroy(bodyA);
+			}
+		}
 		return;
 	}
+	
+	/*for (uint i = 0; i < flags.size(); i++)
+	{
+		if (bodyA == flags.at(i))
+		{
+			// Never destroy bodies inside a collision callback: the world is locked
+			// Keep them in a list and destroy them in Update()
+			AddToDestroy(bodyB);
+			return;
+		}
 
-	if (bodyB == sensor)
-		return;
+		if (bodyB == flags.at(i))
+			return;
+	}*/
 	
 	if (bodyB->type == PbodyType::ASTEROID) {
 		if (bodyA->type == PbodyType::PROJECTILE) {

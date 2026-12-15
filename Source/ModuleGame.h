@@ -49,6 +49,6 @@ public:
 	bool ray_on;
 
 	// Sensor at the bottom of the screen
-	PhysBody* sensor;
+	std::vector<PhysBody*> flags;
 	std::vector<PhysBody*> bodies_to_destroy;
 };
