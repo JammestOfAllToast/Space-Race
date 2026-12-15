@@ -759,7 +759,6 @@ bool ModuleGame::Start()
 }
 
 // Unload assets
-// Unload assets
 bool ModuleGame::CleanUp()
 {
 	LOG("Unloading Intro scene");
