@@ -62,6 +62,10 @@ public:
 
 	Texture2D ship_texture;
 	Texture2D thruster_texture;
+	Texture2D ship_texture_ai1;
+	Texture2D thruster_texture_ai1;
+	Texture2D ship_texture_ai2;
+	Texture2D thruster_texture_ai2;
 	Texture2D background;
 	Texture2D track;
 

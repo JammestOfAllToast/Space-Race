@@ -669,6 +669,10 @@ bool ModuleGame::Start()
 	meteor = LoadTexture("Assets/meteor.png");
 	ship_texture = LoadTexture("Assets/ship.png");
 	thruster_texture = LoadTexture("Assets/thruster.png");
+	ship_texture_ai1 = LoadTexture("Assets/shipai1.png");
+	thruster_texture_ai1 = LoadTexture("Assets/thrusterai1.png");
+	ship_texture_ai2 = LoadTexture("Assets/shipai2.png");
+	thruster_texture_ai2 = LoadTexture("Assets/thrusterai2.png");
 	background = LoadTexture("Assets/background.png");
 	track = LoadTexture("Assets/track.png");
 
@@ -691,11 +695,11 @@ bool ModuleGame::Start()
 	ship->body->listener = this;
 	entities.push_back(ship);
 
-	Ship* ai1 = new Ship(App, 3600, 4875, ship_texture, thruster_texture, shipType::AI);
+	Ship* ai1 = new Ship(App, 3600, 4875, ship_texture_ai1, thruster_texture_ai1, shipType::AI);
 	ai1->body->listener = this;
 	entities.push_back(ai1);
 
-	Ship* ai2 = new Ship(App, 3600, 5025, ship_texture, thruster_texture, shipType::AI);
+	Ship* ai2 = new Ship(App, 3600, 5025, ship_texture_ai2, thruster_texture_ai2, shipType::AI);
 	ai2->body->listener = this;
 	entities.push_back(ai2);
 
@@ -1070,11 +1074,11 @@ void ModuleGame::ResetRace()
 	entities.push_back(ship);
 	if (noCollision) ship->SetNoCollision(true);
 
-	Ship* ai1 = new Ship(App, 3600, 4875, ship_texture, thruster_texture, shipType::AI);
+	Ship* ai1 = new Ship(App, 3600, 4875, ship_texture_ai1, thruster_texture_ai1, shipType::AI);
 	ai1->body->listener = this;
 	entities.push_back(ai1);
 
-	Ship* ai2 = new Ship(App, 3600, 5025, ship_texture, thruster_texture, shipType::AI);
+	Ship* ai2 = new Ship(App, 3600, 5025, ship_texture_ai2, thruster_texture_ai2, shipType::AI);
 	ai2->body->listener = this;
 	entities.push_back(ai2);
 
