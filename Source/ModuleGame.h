@@ -14,6 +14,15 @@ class PhysBody;
 class PhysicEntity;
 class Ship;
 
+enum class shipType
+{
+	PLAYER, AI
+};
+
+enum class GameState
+{
+	RACING, WIN, LOSE
+};
 
 class ModuleGame : public Module
 {
@@ -33,6 +42,14 @@ public:
 	
 	void DestroyAllEntities();
 
+	void ResetRace();
+
+	GameState gameState = GameState::RACING;
+	float raceTime = 0.0f;
+	float currentLapTime = 0.0f;
+	float bestLap = 0.0f;
+	bool noCollision = false;
+
 public:
 
 	Ship* ship;
@@ -40,8 +57,8 @@ public:
 	std::vector<PhysicEntity*> entities;
 
 	Texture2D circle;
-	Texture2D box;
-	Texture2D rick;
+	Texture2D laserBeam;
+	Texture2D meteor;
 
 	Texture2D ship_texture;
 	Texture2D thruster_texture;
@@ -55,6 +72,7 @@ public:
 
 	// Sensor at the bottom of the screen
 	std::vector<PhysBody*> flags;
+	std::vector<vec2i> aiWaypoints;
 	std::vector<PhysBody*> walls;
 	std::vector<PhysBody*> bodies_to_destroy;
 

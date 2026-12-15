@@ -121,7 +121,7 @@ class Thruster : public PhysicEntity
 private:
 	Application* App;
 	Texture2D texture;
-	float thrustForce = 60;
+	float thrustForce = 36.0f;
 	b2Rot rot;
 	b2Rot parentRot;
 	b2Vec2 orthagonalFriction = { 5, 1 };
@@ -133,6 +133,7 @@ private:
 	b2RevoluteJoint* jointR = NULL;
 	b2WeldJoint* jointW = NULL;
 
+	bool canTurn = false;
 	bool drifting = false;
 	bool flip_x = false;
 	bool flip_y = false;
@@ -143,7 +144,7 @@ public:
 		, texture(_texture)
 	{
 		App = _app;
-
+		canTurn = _turn;
 		if (_turn) {
 			b2RevoluteJointDef jointDef;
 			jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
@@ -178,51 +179,36 @@ public:
 		int x, y;
 		body->GetPosition(x, y);
 		rot.Set(body->GetRotation());
-		//TraceLog(LOG_INFO, "TurnTarget%f", turnTarget);
+
+		// Smooth proportional steering using exact joint angle (eliminates jiggle & stick drift)
 		if (jointR != NULL) {
-			//if (drifting) turnTarget = -turnTarget;
-			//jointR->SetMotorSpeed(0);
-			if (rot.GetAngle() >= turnTarget - 0.1f && rot.GetAngle() <= turnTarget + 0.1f) {
-				//body->body->SetTransform({ PIXEL_TO_METERS(x), PIXEL_TO_METERS(y) }, turnTarget + parentRot.GetAngle());
-				jointR->SetMotorSpeed(0);
-			}
-			else {
-			
-				if (rot.GetAngle() < turnTarget + parentRot.GetAngle()) jointR->SetMotorSpeed(-5);
-				if (rot.GetAngle() > turnTarget + parentRot.GetAngle()) jointR->SetMotorSpeed(5);
-			}
-			
+			float targetJointAngle = -turnTarget;
+			float jointError = targetJointAngle - jointR->GetJointAngle();
+			jointR->SetMotorSpeed(b2Clamp(jointError * 15.0f, -8.0f, 8.0f));
 			rot.Set(body->GetRotation());
-
-
 		}
-	
+
 		b2Vec2 vel = body->body->GetLinearVelocity();
-		
-		
-		b2Vec2 VelNorm = vel;
-		VelNorm.Normalize();
-		b2Rot velDir;
-		velDir.c = VelNorm.x;
-		velDir.s = VelNorm.y;
 
-		b2Vec2 sideFriction = -10 * (vel.x * rot.s - vel.y * rot.c)* b2Vec2(rot.s, -rot.c);
-		
+		// Keep front grip high while drifting so you can steer and counter-steer
+		float grip = 1.0f;
+		if (drifting) {
+			grip = canTurn ? 0.85f : 0.22f;
+		}
+
+		b2Vec2 sideFriction = -10.0f * grip * (vel.x * rot.s - vel.y * rot.c) * b2Vec2(rot.s, -rot.c);
+
 		if (vel.Length() != 0) {
-			body->body->ApplyForceToCenter(-vel, true);
-			if (!drifting) body->body->ApplyForceToCenter(sideFriction, true);
-
+			body->body->ApplyForceToCenter(-1.2f * vel, true);
+			body->body->ApplyForceToCenter(sideFriction, true);
 		}
 
 		Color tint = WHITE;
-		
+
 		Rectangle source = { 0.0f, 0.0f, flip_x ? -(float)texture.width : (float)texture.width, flip_y ? -(float)texture.height : (float)texture.height };
 		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
 		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
-		vel = body->body->GetLinearVelocity();
-		DrawLine(x, y, x-METERS_TO_PIXELS(vel.x), y-METERS_TO_PIXELS(vel.y), BLUE);
-		DrawLine(x, y, x+METERS_TO_PIXELS(sideFriction.x), y+METERS_TO_PIXELS(sideFriction.y), RED);
-		
+
 		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
 	}
 
@@ -279,12 +265,14 @@ class Ship : public PhysicEntity
 {
 public:
 	Application* App;
-	Ship(Application* _app, int _x, int _y, Texture2D _texture, Texture2D _ThrusterTexture)
+	Ship(Application* _app, int _x, int _y, Texture2D _texture, Texture2D _ThrusterTexture, shipType _type = shipType::PLAYER)
 		: PhysicEntity(_app->physics->CreateRectangleFilter(_x, _y, 50, 25, CATEGORY_SHIP, Mask(), 0))
 		, texture(_texture)
 	{
 		App = _app;
+		type = _type;;
 		body->type = PbodyType::SHIP;
+		body->body->SetAngularDamping(2.5f);
 		thrusters[0] = new Thruster(App, _x + 27, _y + 21, _ThrusterTexture, true, body);
 		thrusters[1] = new Thruster(App, _x + 27, _y - 21, _ThrusterTexture, true, body);
 		thrusters[2] = new Thruster(App, _x - 36, _y + 24, _ThrusterTexture, false, body);
@@ -295,13 +283,17 @@ public:
 		thrusters[2]->flip_y = true;
 		body->ship = this;
 	}
+	shipType type = shipType::PLAYER;
 	int currentFlag = 0;
 	int laps = 0;
+	int currentWaypoint = 0;
+	float stuckTimer = 0.0f;
+	float reverseTimer = 0.0f;
 	void Thrust() {
 		if (crashCooldown != -1) return;
 		thrusters[REAR_LEFT]->Thrust();
 		thrusters[REAR_RIGHT]->Thrust();
-		if (!App->audio->isFxPlaying(App->scene_intro->thrust_fx)) App->audio->PlayFx(App->scene_intro->thrust_fx);
+		if (type == shipType::PLAYER && !App->audio->isFxPlaying(App->scene_intro->thrust_fx)) App->audio->PlayFx(App->scene_intro->thrust_fx);
 	}
 
 	void Reverse() {
@@ -310,18 +302,17 @@ public:
 		thrusters[REAR_RIGHT]->Reverse();
 	}
 
-	void Turn(int axis) {
-		thrusters[FRONT_LEFT]->turnTarget = PI * 0.25 * axis;
+	void Turn(float axis) {
+		thrusters[FRONT_LEFT]->turnTarget = PI * 0.25f * axis;
 		thrusters[FRONT_LEFT]->parentRot = rot;
-		thrusters[FRONT_RIGHT]->turnTarget = PI * 0.25 * axis;
+		thrusters[FRONT_RIGHT]->turnTarget = PI * 0.25f * axis;
 		thrusters[FRONT_RIGHT]->parentRot = rot;
-
 	}
 
 	PhysicEntity* Shoot() {
 		int x, y;
 		body->GetPosition(x, y);
-		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, App->scene_intro->box));
+		App->scene_intro->entities.push_back(new Projectile(App, x, y, body->body->GetLinearVelocity(), rot, App->scene_intro->laserBeam));
 		App->audio->PlayFx(App->scene_intro->collide_fx);
 		return App->scene_intro->entities.back();
 	}
@@ -331,8 +322,11 @@ public:
 		thrusters[REAR_RIGHT]->drifting = drifting;
 		thrusters[FRONT_LEFT]->drifting = drifting;
 		thrusters[FRONT_RIGHT]->drifting = drifting;
-		if (drifting && !App->audio->isFxPlaying(App->scene_intro->drift_fx)) App->audio->PlayFx(App->scene_intro->drift_fx);
-		else if(!drifting) App->audio->StopFx(App->scene_intro->drift_fx);
+		if (type == shipType::PLAYER)
+		{
+			if (drifting && !App->audio->isFxPlaying(App->scene_intro->drift_fx)) App->audio->PlayFx(App->scene_intro->drift_fx);
+			else if (!drifting) App->audio->StopFx(App->scene_intro->drift_fx);
+		}
 	}
 
 	void Crash(int _x, int _y) {
@@ -364,6 +358,11 @@ public:
 
 	void Update() override
 	{
+		if (type == shipType::AI && App->scene_intro->gameState == GameState::RACING)
+		{
+			UpdateAI();
+		}
+
 		if (crashCooldown > 0 && crashCooldown != -1) {
 			crashCooldown -= PHYSICS_DT;
 			if (crashCooldown > crashFullTime/2)
@@ -385,6 +384,72 @@ public:
 		Rectangle dest = { (float)x, (float)y, (float)texture.width, (float)texture.height };
 		Vector2 origin = { (float)texture.width / 2.0f, (float)texture.height / 2.0f };
 		DrawTexturePro(texture, source, dest, origin, body->GetRotation() * RAD2DEG, tint);
+	}
+
+	void UpdateAI() {
+		auto& waypoints = App->scene_intro->aiWaypoints;
+		if (waypoints.empty()) return;
+
+		int shipX, shipY;
+		body->GetPosition(shipX, shipY);
+
+		float dx = (float)(waypoints[currentWaypoint].x - shipX);
+		float dy = (float)(waypoints[currentWaypoint].y - shipY);
+		if (sqrtf(dx * dx + dy * dy) < 260.0f) {
+			currentWaypoint = (currentWaypoint + 1) % (int)waypoints.size();
+			dx = (float)(waypoints[currentWaypoint].x - shipX);
+			dy = (float)(waypoints[currentWaypoint].y - shipY);
+		}
+
+		float targetAngle = atan2f(dy, dx);
+		float angleDiff = targetAngle - body->GetRotation();
+		while (angleDiff > PI) angleDiff -= 2.0f * PI;
+		while (angleDiff < -PI) angleDiff += 2.0f * PI;
+
+		float speed = body->body->GetLinearVelocity().Length();
+		if (reverseTimer > 0.0f) {
+			reverseTimer -= PHYSICS_DT;
+			Turn(angleDiff > 0.0f ? -1.0f : 1.0f);
+			Reverse();
+			return;
+		}
+
+		if (speed < 1.5f) {
+			stuckTimer += PHYSICS_DT;
+			if (stuckTimer > 0.6f) {
+				reverseTimer = 0.6f;
+				stuckTimer = 0.0f;
+				return;
+			}
+		}
+		else {
+			stuckTimer = 0.0f;
+		}
+
+		float steer = b2Clamp(angleDiff * 2.2f, -1.0f, 1.0f);
+		Turn(steer);
+
+		Drift(fabsf(angleDiff) > 0.65f && speed > 6.0f);
+
+		if (fabsf(angleDiff) < 0.55f || speed < 5.5f) {
+			Thrust();
+		}
+	}
+
+	void SetNoCollision(bool enabled) {
+		uint16 shipMask = enabled ? CATEGORY_GHOST : Mask();
+		b2Fixture* f = body->body->GetFixtureList();
+		b2Filter filter = f->GetFilterData();
+		filter.maskBits = shipMask;
+		f->SetFilterData(filter);
+
+		uint16 thrusterMask = enabled ? CATEGORY_GHOST : Thruster::Mask();
+		for (int i = 0; i < 4; i++) {
+			b2Fixture* tf = thrusters[i]->body->body->GetFixtureList();
+			b2Filter tfilter = tf->GetFilterData();
+			tfilter.maskBits = thrusterMask;
+			tf->SetFilterData(tfilter);
+		}
 	}
 
 	~Ship() {
@@ -473,8 +538,8 @@ bool ModuleGame::Start()
 	App->renderer->camera.target.x = App->renderer->camera.target.y = 0;
 
 	circle = LoadTexture("Assets/wheel.png");
-	box = LoadTexture("Assets/crate.png");
-	rick = LoadTexture("Assets/rick_head.png");
+	laserBeam = LoadTexture("Assets/laser_beam.png");
+	meteor = LoadTexture("Assets/meteor.png");
 	ship_texture = LoadTexture("Assets/ship.png");
 	thruster_texture = LoadTexture("Assets/thruster.png");
 	background = LoadTexture("Assets/background.png");
@@ -499,7 +564,15 @@ bool ModuleGame::Start()
 	ship->body->listener = this;
 	entities.push_back(ship);
 
-	entities.push_back(new Asteroid(App, 800, 150, rick));
+	Ship* ai1 = new Ship(App, 3600, 4875, ship_texture, thruster_texture, shipType::AI);
+	ai1->body->listener = this;
+	entities.push_back(ai1);
+
+	Ship* ai2 = new Ship(App, 3600, 5025, ship_texture, thruster_texture, shipType::AI);
+	ai2->body->listener = this;
+	entities.push_back(ai2);
+
+	entities.push_back(new Asteroid(App, 800, 150, meteor));
 
 	// Sensor at the bottom of the screen
 	flags.push_back(App->physics->CreateRectangleSensor(7060, 2960, 170, 25));
@@ -515,7 +588,24 @@ bool ModuleGame::Start()
 		flags.at(i)->listener = this;
 		flags.at(i)->type = PbodyType::FLAG;
 		flags.at(i)->id = i;
+
+		b2Filter flagFilter = flags.at(i)->body->GetFixtureList()->GetFilterData();
+		flagFilter.categoryBits = CATEGORY_GHOST;
+		flags.at(i)->body->GetFixtureList()->SetFilterData(flagFilter);
 	}
+
+	aiWaypoints = {
+			{3650, 4950}, {4230, 4835}, {4720, 5070}, {5360, 5420}, {5950, 5240},
+			{6330, 4820}, {6320, 4340}, {6210, 3920}, {6680, 3560}, {7055, 2960},
+			{6730, 2550}, {6080, 2280}, {5710, 1920}, {5960, 1460}, {6190, 1020},
+			{5840,  690}, {5440,  612}, {4940,  680}, {4710, 1020}, {4688, 1480},
+			{4670, 2020}, {4550, 2560}, {4280, 3120}, {3980, 3620}, {3520, 4050},
+			{2940, 4345}, {2525, 4160}, {2680, 3720}, {3180, 3160}, {3620, 2560},
+			{3840, 2060}, {3890, 1600}, {3760, 1140}, {3320,  760}, {2800,  820},
+			{2320, 1140}, {1880, 1320}, {1260, 1140}, { 600, 1360}, { 720, 1940},
+			{1260, 2500}, {1950, 2860}, {2180, 3180}, {1860, 3520}, {1240, 3760},
+			{ 718, 4160}, { 940, 4620}, {1550, 4935}, {2500, 4965}, {3480, 4956}
+	};
 
 	for (const std::vector<int>& points : track_walls)
 	{
@@ -545,8 +635,8 @@ bool ModuleGame::CleanUp()
 	walls.clear();
 
 	UnloadTexture(circle);
-	UnloadTexture(box);
-	UnloadTexture(rick);
+	UnloadTexture(laserBeam);
+	UnloadTexture(meteor);
 
 	UnloadTexture(ship_texture);
 	UnloadTexture(thruster_texture);
@@ -560,6 +650,16 @@ bool ModuleGame::CleanUp()
 update_status ModuleGame::Update()
 {
 	Vector2 MousePos = GetScreenToWorld2D(GetMousePosition(), App->renderer->camera);
+	if (gameState == GameState::RACING)
+	{
+		raceTime += PHYSICS_DT;
+		currentLapTime += PHYSICS_DT;
+	}
+	else if (IsKeyPressed(KEY_R))
+	{
+		ResetRace();
+		return UPDATE_CONTINUE;
+	}
 	// Destroy the bodies that touched the sensor
 	for (PhysBody* body : bodies_to_destroy)
 	{
@@ -573,7 +673,7 @@ update_status ModuleGame::Update()
 		}
 	}
 	bodies_to_destroy.clear();
-	if (ship != NULL) {
+	if (ship != NULL && gameState == GameState::RACING) {
 		if (IsKeyDown(KEY_UP)) ship->Thrust();
 		else App->audio->StopFx(thrust_fx);
 		if (IsKeyDown(KEY_DOWN)) ship->Reverse();
@@ -582,6 +682,11 @@ update_status ModuleGame::Update()
 		if (IsKeyPressed(KEY_E)) ship->Shoot()->body->listener = this;
 	}
 	
+	if (IsKeyPressed(KEY_F2) && ship != NULL)
+	{
+		noCollision = !noCollision;
+		ship->SetNoCollision(noCollision);
+	}
 
 	if (IsKeyPressed(KEY_SPACE))
 	{
@@ -603,7 +708,7 @@ update_status ModuleGame::Update()
 
 	if (IsKeyPressed(KEY_TWO))
 	{
-		entities.push_back(new Box(App->physics, MousePos.x, MousePos.y, box));
+		entities.push_back(new Box(App->physics, MousePos.x, MousePos.y, laserBeam));
 	}
 
 	if (IsKeyPressed(KEY_BACKSPACE))
@@ -668,6 +773,34 @@ update_status ModuleGame::Update()
 		App->renderer->camera.target.y = bodY;
 	}
 
+	EndMode2D();
+
+	int displayLap = (ship != NULL) ? MIN(ship->laps + 1, 3) : 1;
+	DrawRectangle(15, 40, 260, 115, Color{ 0, 0, 0, 160 });
+	DrawText(TextFormat("LAP: %d / 3", displayLap), 25, 50, 24, WHITE);
+	DrawText(TextFormat("TIME: %.2fs", raceTime), 25, 80, 20, LIGHTGRAY);
+	DrawText(TextFormat("LAP TIME: %.2fs", currentLapTime), 25, 105, 20, LIGHTGRAY);
+	if (bestLap > 0.0f)
+		DrawText(TextFormat("BEST LAP: %.2fs", bestLap), 25, 130, 18, GOLD);
+	if (noCollision)
+		DrawText("[F2] GHOST MODE: ON", 25, 160, 18, YELLOW);
+
+	if (gameState != GameState::RACING)
+	{
+		DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Color{ 0, 0, 0, 150 });
+		const char* title = (gameState == GameState::WIN) ? "YOU WIN!" : "YOU LOSE!";
+		Color titleColor = (gameState == GameState::WIN) ? GREEN : RED;
+
+		int titleW = MeasureText(title, 64);
+		DrawText(title, (SCREEN_WIDTH - titleW) / 2, SCREEN_HEIGHT / 2 - 70, 64, titleColor);
+
+		const char* sub = TextFormat("Final Time: %.2fs   |   Press [R] to Restart", raceTime);
+		int subW = MeasureText(sub, 26);
+		DrawText(sub, (SCREEN_WIDTH - subW) / 2, SCREEN_HEIGHT / 2 + 15, 26, WHITE);
+	}
+
+	BeginMode2D(App->renderer->camera);
+
 	return UPDATE_CONTINUE;
 }
 
@@ -684,12 +817,27 @@ void ModuleGame::OnCollision(PhysBody* bodyA, PhysBody* bodyB)
 		{
 			bodyA->ship->currentFlag = 0;
 			bodyA->ship->laps++;
-			App->audio->LoadFx("lap_fx");
-			LOG("A lap was updated");
-			if (bodyA->ship->laps == 3)
+			if (bodyA->ship->type == shipType::PLAYER)
 			{
-				LOG("Some mfer won");
-				AddToDestroy(bodyA);
+				App->audio->PlayFx(lap_fx);
+				if (bestLap == 0.0f || currentLapTime < bestLap) bestLap = currentLapTime;
+				currentLapTime = 0.0f;
+			}
+			LOG("A lap was updated");
+			if (bodyA->ship->laps >= 3 && gameState == GameState::RACING)
+			{
+				App->audio->StopFx(thrust_fx);
+				App->audio->StopFx(drift_fx);
+				if (bodyA->ship->type == shipType::PLAYER)
+				{
+					gameState = GameState::WIN;
+					App->audio->PlayFx(win_fx);
+				}
+				else
+				{
+					gameState = GameState::LOSE;
+					App->audio->PlayFx(loss_fx);
+				}
 			}
 		}
 		return;
@@ -747,4 +895,29 @@ void ModuleGame::DestroyAllEntities()
 	entities.clear();
 
 	bodies_to_destroy.clear();
+}
+
+void ModuleGame::ResetRace()
+{
+	DestroyAllEntities();
+
+	gameState = GameState::RACING;
+	raceTime = 0.0f;
+	currentLapTime = 0.0f;
+	bestLap = 0.0f;
+
+	ship = new Ship(App, 3650, 4952, ship_texture, thruster_texture, shipType::PLAYER);
+	ship->body->listener = this;
+	entities.push_back(ship);
+	if (noCollision) ship->SetNoCollision(true);
+
+	Ship* ai1 = new Ship(App, 3600, 4875, ship_texture, thruster_texture, shipType::AI);
+	ai1->body->listener = this;
+	entities.push_back(ai1);
+
+	Ship* ai2 = new Ship(App, 3600, 5025, ship_texture, thruster_texture, shipType::AI);
+	ai2->body->listener = this;
+	entities.push_back(ai2);
+
+	entities.push_back(new Asteroid(App, 800, 150, meteor));
 }

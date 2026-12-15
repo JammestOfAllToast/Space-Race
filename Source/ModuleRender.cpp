@@ -35,6 +35,7 @@ update_status ModuleRender::PreUpdate()
     // maximum performance, all consecutive Draw() calls are
     // not processed until EndDrawing() is called
     BeginDrawing();
+    ClearBackground(background);
     BeginMode2D(camera);
 
 	return UPDATE_CONTINUE;
@@ -43,7 +44,6 @@ update_status ModuleRender::PreUpdate()
 // Update: debug camera
 update_status ModuleRender::Update()
 {
-    ClearBackground(background);
 	return UPDATE_CONTINUE;
 }
 
