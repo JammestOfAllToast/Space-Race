@@ -303,7 +303,7 @@ public:
 		thrusters[REAR_RIGHT]->drifting = drifting;
 		thrusters[FRONT_LEFT]->drifting = drifting;
 		thrusters[FRONT_RIGHT]->drifting = drifting;
-		App->audio->PlayFx(App->scene_intro->drift_fx);
+		if (drifting) App->audio->PlayFx(App->scene_intro->drift_fx);
 	}
 
 	void Update() override
@@ -373,7 +373,7 @@ bool ModuleGame::Start()
 
 	 thrust_fx = App->audio->LoadFx("Assets/Audio/thrust.wav");
 	 drift_fx = App->audio->LoadFx("Assets/Audio/drift.mp3");
-	 collide_fx = App->audio->LoadFx("Assets/Audio/colission.wav");
+	 collide_fx = App->audio->LoadFx("Assets/Audio/collision.wav");
 	 crash_fx = App->audio->LoadFx("Assets/Audio/crash.wav");
 	 lap_fx = App->audio->LoadFx("Assets/Audio/lap.wav");
 	 loss_fx = App->audio->LoadFx("Assets/Audio/loss.wav");
@@ -391,7 +391,6 @@ bool ModuleGame::Start()
 	sensor = App->physics->CreateRectangleSensor(SCREEN_WIDTH / 2, SCREEN_HEIGHT, SCREEN_WIDTH / 2, 25);
 	sensor->listener = this;
 
-	App->audio->PlayMusic("Assets/Audio/music.mp3");
 
 	return ret;
 }
@@ -430,8 +429,6 @@ update_status ModuleGame::Update()
 	}
 	bodies_to_destroy.clear();
 
-	App->audio->ResumeMusic();
-
 
 
 	if (IsKeyDown(KEY_UP)) ship->Thrust();
@@ -447,7 +444,7 @@ update_status ModuleGame::Update()
 
 	// AUDIO DEBUG:
 
-	
+	App->audio->UpdateMusic();
 
 	if (IsKeyPressed(KEY_E)) ship->Shoot();
 

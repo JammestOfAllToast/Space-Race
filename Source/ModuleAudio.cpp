@@ -10,6 +10,7 @@ ModuleAudio::ModuleAudio(Application* app, bool start_enabled) : Module(app, sta
 {
 	fx_count = 0;
 	music = Music{ 0 };
+	musicVolume = 1.0f;
 }
 
 // Destructor
@@ -25,6 +26,8 @@ bool ModuleAudio::Init()
     LOG("Loading raylib audio system");
 
     InitAudioDevice();
+
+	PlayMusic("Assets/Audio/music.mp3");
 
 	return ret;
 }
@@ -70,8 +73,9 @@ bool ModuleAudio::PlayMusic(const char* path, float fade_time)
 	return ret;
 }
 
-void ModuleAudio::ResumeMusic() {
-	ResumeMusicStream(music);
+void ModuleAudio::UpdateMusic() {
+	SetMusicVolume(music, musicVolume * 0.25f);
+	UpdateMusicStream(music);
 }
 
 // Load WAV
