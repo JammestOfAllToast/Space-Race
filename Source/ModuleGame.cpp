@@ -182,6 +182,8 @@ public:
 	{
 		App = _app;
 		canTurn = _turn;
+		rot.Set(body->GetRotation());
+		parentRot.Set(_parent->GetRotation());
 		if (_turn) {
 			b2RevoluteJointDef jointDef;
 			jointDef.Initialize(body->body, _parent->body, body->body->GetWorldCenter());
@@ -332,6 +334,7 @@ public:
 		type = _type;;
 		body->type = PbodyType::SHIP;
 		body->body->SetAngularDamping(2.5f);
+		rot.Set(body->GetRotation());
 		thrusters[0] = new Thruster(App, _x + 27, _y + 21, _ThrusterTexture, true, body);
 		thrusters[1] = new Thruster(App, _x + 27, _y - 21, _ThrusterTexture, true, body);
 		thrusters[2] = new Thruster(App, _x - 36, _y + 24, _ThrusterTexture, false, body);
@@ -410,11 +413,14 @@ public:
 		for (int i = 0; i < chain->m_count - 1; i++) {
 			b2Vec2 start = chain->m_vertices[i];
 			b2Vec2 edge = chain->m_vertices[i + 1] - start;
-			float t = b2Clamp(b2Dot(pos - start, edge) / edge.LengthSquared(), 0.0f, 1.0f);
+			float edgeLenSq = edge.LengthSquared();
+			if (edgeLenSq <= 0.0f) continue;
+			float t = b2Clamp(b2Dot(pos - start, edge) / edgeLenSq, 0.0f, 1.0f);
 			b2Vec2 point = start + t * edge;
 			if (b2DistanceSquared(pos, point) < b2DistanceSquared(pos, closest)) closest = point;
 		}
 		b2Vec2 direction = pos - closest;
+		if (direction.LengthSquared() <= 0.0f) return;
 		direction.Normalize();
 		float impact = -b2Dot(body->body->GetLinearVelocity(), direction);
 		if (impact > 0) body->body->ApplyLinearImpulseToCenter(wallBounce * impact * direction, true);
