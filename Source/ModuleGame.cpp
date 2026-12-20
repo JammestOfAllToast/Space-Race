@@ -808,7 +808,7 @@ update_status ModuleGame::Update()
 		ResetRace(fromMain);
 		return UPDATE_CONTINUE;
 	}
-	else if (IsKeyPressed(KEY_R) )
+	else if (IsKeyPressed(KEY_R) && (gameState == GameState::LOSE || gameState == GameState::WIN))
 	{
 		ResetRace();
 		return UPDATE_CONTINUE;
