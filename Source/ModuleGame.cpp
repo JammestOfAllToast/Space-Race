@@ -658,6 +658,7 @@ ModuleGame::~ModuleGame(){}
 // Load assets
 bool ModuleGame::Start()
 {
+	noBugTime.Start();
 	LOG("Loading Intro assets");
 	bool ret = true;
 	debug = false;
@@ -800,7 +801,14 @@ update_status ModuleGame::Update()
 		raceTime += PHYSICS_DT;
 		currentLapTime += PHYSICS_DT;
 	}
-	else if (IsKeyPressed(KEY_R))
+	else if (gameState == GameState::MAIN && IsKeyPressed(KEY_ENTER))
+	{
+		gameState = GameState::LOADING;
+		bool fromMain = true;
+		ResetRace(fromMain);
+		return UPDATE_CONTINUE;
+	}
+	else if (IsKeyPressed(KEY_R) )
 	{
 		ResetRace();
 		return UPDATE_CONTINUE;
@@ -941,7 +949,43 @@ update_status ModuleGame::Update()
 	if (noCollision)
 		DrawText("[F2] GHOST MODE: ON", 25, 160, 18, YELLOW);
 
-	if (gameState != GameState::RACING)
+	if (gameState == GameState::MAIN)
+	{
+		DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Color{ 0, 0, 0, 255});
+		const char* title = "Space Race";
+		Color titleColor = DARKPURPLE;
+
+		int titleW = MeasureText(title, 90);
+		DrawText(title, (SCREEN_WIDTH - titleW) / 2, SCREEN_HEIGHT / 3 - 70, 90, titleColor);
+
+		const char* title2 = "A game by Minecraft Physics\nPress ENTER to start";
+		Color titleColor2 = PURPLE;
+
+		int titleW2 = MeasureText(title2, 45);
+		DrawText(title2, (SCREEN_WIDTH - titleW2) / 2, SCREEN_HEIGHT / 2.75, 45, titleColor2);
+
+		const char* sub = "Members: Adria, Fernando, Javier, Joao, Shaheer\nProgramming: Adria, Fernando, Joao, Shaheer\nArt: Adria, Fernando, Javier\nLevel design: Fernando, Shaheer\nCoordination: Joao, Shaheer";
+		int subW = MeasureText(sub, 26);
+		DrawText(sub, (SCREEN_WIDTH - subW) / 2, SCREEN_HEIGHT / 2 + 15, 26, WHITE);
+	}
+
+	if (gameState == GameState::LOADING)
+	{
+		DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Color{ 0, 0, 0, 255 });
+		if (noBugTime.ReadSec() < 3)
+		{
+			const char* title = TextFormat("Loading. Please wait: %.2fs", (3.0 - noBugTime.ReadSec()));
+			Color titleColor = WHITE;
+			int titleW = MeasureText(title, 90);
+			DrawText(title, (SCREEN_WIDTH - titleW) / 2, SCREEN_HEIGHT / 3 - 70, 90, titleColor);
+		}
+		else
+		{
+			gameState = GameState::RACING;
+		}
+	}
+
+	if (gameState == GameState::WIN || gameState == GameState::LOSE)
 	{
 		DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Color{ 0, 0, 0, 150 });
 		const char* title = (gameState == GameState::WIN) ? "YOU WIN!" : "YOU LOSE!";
@@ -1065,8 +1109,15 @@ void ModuleGame::DestroyAllEntities()
 	bodies_to_destroy.clear();
 }
 
-void ModuleGame::ResetRace()
+void ModuleGame::ResetRace(bool fromMain)
 {
+	if (fromMain)
+	{
+		if (noBugTime.ReadSec() < 3)
+		{
+			return;
+		}
+	}
 	DestroyAllEntities();
 
 	gameState = GameState::RACING;

@@ -21,7 +21,7 @@ enum class shipType
 
 enum class GameState
 {
-	RACING, WIN, LOSE
+	RACING, WIN, LOSE, MAIN, LOADING
 };
 
 class ModuleGame : public Module
@@ -42,13 +42,14 @@ public:
 	
 	void DestroyAllEntities();
 
-	void ResetRace();
+	void ResetRace(bool fromMain = false);
 
-	GameState gameState = GameState::RACING;
+	GameState gameState = GameState::MAIN;
 	float raceTime = 0.0f;
 	float currentLapTime = 0.0f;
 	float bestLap = 0.0f;
 	bool noCollision = false;
+	Timer noBugTime;
 
 public:
 
