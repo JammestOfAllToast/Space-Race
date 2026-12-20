@@ -22,6 +22,7 @@ CONTROLS:
 - R: Restart Race (after finishing 3 laps)
 - F1: Toggle Physics Debug Hitboxes & Mouse Joint
 - F2: Toggle Ghost Mode (No Collisions)
+- Enter: Start game from Main Menu
 
 DIFFERENCES WITH THE ORIGINAL:
 - This is our own original game.

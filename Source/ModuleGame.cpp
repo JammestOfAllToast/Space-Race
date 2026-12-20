@@ -406,25 +406,25 @@ public:
 		crashCooldown = crashFullTime;
 	}
 
-	void HitWall(PhysBody* wall) {
-		b2ChainShape* chain = (b2ChainShape*)wall->body->GetFixtureList()->GetShape();
-		b2Vec2 pos = body->body->GetPosition();
-		b2Vec2 closest = chain->m_vertices[0];
-		for (int i = 0; i < chain->m_count - 1; i++) {
-			b2Vec2 start = chain->m_vertices[i];
-			b2Vec2 edge = chain->m_vertices[i + 1] - start;
-			float edgeLenSq = edge.LengthSquared();
-			if (edgeLenSq <= 0.0f) continue;
-			float t = b2Clamp(b2Dot(pos - start, edge) / edgeLenSq, 0.0f, 1.0f);
-			b2Vec2 point = start + t * edge;
-			if (b2DistanceSquared(pos, point) < b2DistanceSquared(pos, closest)) closest = point;
-		}
-		b2Vec2 direction = pos - closest;
-		if (direction.LengthSquared() <= 0.0f) return;
-		direction.Normalize();
-		float impact = -b2Dot(body->body->GetLinearVelocity(), direction);
-		if (impact > 0) body->body->ApplyLinearImpulseToCenter(wallBounce * impact * direction, true);
+void HitWall(PhysBody* wall) {
+	b2ChainShape* chain = (b2ChainShape*)wall->body->GetFixtureList()->GetShape();
+	b2Vec2 pos = body->body->GetPosition();
+	b2Vec2 closest = chain->m_vertices[0];
+	for (int i = 0; i < chain->m_count - 1; i++) {
+		b2Vec2 start = chain->m_vertices[i];
+		b2Vec2 edge = chain->m_vertices[i + 1] - start;
+		float edgeLenSq = edge.LengthSquared();
+		if (edgeLenSq <= 0.0f) continue;
+		float t = b2Clamp(b2Dot(pos - start, edge) / edgeLenSq, 0.0f, 1.0f);
+		b2Vec2 point = start + t * edge;
+		if (b2DistanceSquared(pos, point) < b2DistanceSquared(pos, closest)) closest = point;
 	}
+	b2Vec2 direction = pos - closest;
+	if (direction.LengthSquared() <= 0.0f) return;
+	direction.Normalize();
+	float impact = -b2Dot(body->body->GetLinearVelocity(), direction);
+	if (impact > 0) body->body->ApplyLinearImpulseToCenter(wallBounce * impact * direction, true);
+}
 
 	void Update() override
 	{
